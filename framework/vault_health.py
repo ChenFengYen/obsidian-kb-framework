@@ -292,7 +292,7 @@ def check_orphans():
 
 # Extensions that are embedded, not note links
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".webp",
-                    ".canvas", ".pdf"}
+                    ".canvas", ".pdf", ".html", ".htm"}
 ATTACHMENT_CATEGORY = "疑似缺附件"
 # Single-char or example-only targets to skip
 BROKEN_LINK_SKIP = {

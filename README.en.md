@@ -124,3 +124,7 @@ The tests generate clean General and Neuroscience vaults, validate Convention me
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+### Third-party sources
+
+- The embed parsing rules in `framework/check_interactive.py` are ported from `src/parse/embed-ref.ts` of [HTML Frame](https://github.com/aStudyMachine/obsidian-html-frame) at commit `80ca160`, Copyright (c) 2026 HTML Frame contributors, MIT License; the ported parts and the notice are in that file's header. This repository neither contains nor distributes the HTML Frame plugin itself; installation and the review record are in [SETUP.md](docs/SETUP.md), "Optional: interactive pages".

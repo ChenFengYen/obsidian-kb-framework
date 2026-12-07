@@ -263,6 +263,23 @@ class SetupTests(unittest.TestCase):
                 ignored = subprocess.run(['git', 'check-ignore', '-q', rel], cwd=target)
                 self.assertEqual(ignored.returncode, 0, rel + ' would be committed')
 
+    def test_interactive_page_rule_ships_with_its_check(self):
+        '''KB-VISUAL-005 tells the agent to run tools/check_interactive.py, so a
+        vault that receives the rule must also receive the tool, and the tool
+        must pass on a fresh vault that has no pages yet.'''
+        cfg = yaml.safe_load((ROOT / 'vault_config.yaml.example').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'vault'
+            setup_v2.create_vault(cfg, target)
+            rule = (target / 'KnowledgeBase' / 'Convention'
+                    / 'Use an interactive page only when a static figure cannot carry the relation.md')
+            self.assertTrue(rule.is_file())
+            self.assertIn('tools/check_interactive.py', rule.read_text(encoding='utf-8'))
+            tool = target / 'tools' / 'check_interactive.py'
+            self.assertTrue(tool.is_file())
+            run = subprocess.run([sys.executable, str(tool)], cwd=target, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stdout.decode('utf-8', 'replace'))
+
 
 def citing(root, sentence):
     '''Append a sentence to one core Convention's body, and return the tree.'''
@@ -700,6 +717,31 @@ class VaultHealthTests(unittest.TestCase):
             self.assertIn('Canonical', index)
             self.assertIn('Old Name', index)
             self.assertNotIn('Missing', index)
+
+    def test_embedded_html_page_is_an_attachment_not_a_broken_link(self):
+        # KB-VISUAL-005 pages are embedded as ![[page.html]]; before .html was an
+        # attachment extension every such embed was counted as a missing note.
+        sys.path.insert(0, str(ROOT / 'framework'))
+        import vault_health
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'vault_config.yaml').write_text('domains:\n  Demo:\n    keywords: []\n', encoding='utf-8')
+            (root / 'Demo' / 'Note').mkdir(parents=True)
+            (root / 'Demo' / 'Interactive').mkdir(parents=True)
+            (root / 'Demo' / 'Interactive' / 'Note A_walkthrough.html').write_text('<p>page</p>', encoding='utf-8')
+            (root / 'Demo' / 'Note' / 'Note A.md').write_text(
+                '![[Note A_walkthrough.html|height: 640px]]\n![[Missing_page.html]]\n', encoding='utf-8'
+            )
+            original = vault_health.VAULT_ROOT
+            try:
+                vault_health.VAULT_ROOT = str(root)
+                broken = vault_health.check_broken_links(vault_health.build_vault_index())
+            finally:
+                vault_health.VAULT_ROOT = original
+            targets = {t for by_target in broken.values() for t in by_target}
+            self.assertNotIn('Note A_walkthrough.html', targets)
+            self.assertIn('Missing_page.html', broken.get(vault_health.ATTACHMENT_CATEGORY, {}))
 
 
 if __name__ == '__main__':

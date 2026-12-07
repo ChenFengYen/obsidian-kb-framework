@@ -1,0 +1,521 @@
+"""Interactive page check: how KB-VISUAL-005 is verified.
+
+Answers one question: can each HTML page in the vault work when embedded in a note.
+
+Default mode (static, whole vault):
+  errors (exit code 1)
+    - location: an .html/.htm file outside every `*/Interactive/` folder
+    - unreferenced: no note embeds it
+    - embed target not found
+    - embed size the plugin does not accept (e.g. `100%x760`)
+    - external resource: src/href/url()/@import/fetch pointing to http(s) or `//`
+    - encoding: not UTF-8, or contains U+E000-U+F8FF / U+FFFD
+  notices (exit code 0)
+    - file name does not start with the name of a note that embeds it
+    - part of an embed size is ignored by the plugin (the rest still applies)
+    - APIs that fail in the plugin's sandbox (allow-scripts allow-popups); the
+      call may already sit in try/catch, which this script cannot tell
+    - outbound hyperlinks and other URLs (SVG/XML namespaces excluded)
+    - approval state on this machine, read from the HTML Frame settings file
+
+`--render <file>`: places the page in a sandboxed iframe identical to the
+plugin's, takes one headless Chrome screenshot at the note card width and one at
+the expanded view width, and lists what the page printed to the console. It only
+produces screenshots for a person to look at; it does not judge the layout.
+
+Method:
+  - Embed parsing follows the HTML Frame plugin, src/parse/embed-ref.ts at commit
+    80ca160: the path runs to the first `|`, and `\\|` inside tables also
+    separates; a size is either bare numbers `800x600` or `width:`/`height:` keys.
+  - Embeds inside fenced code and inline code are syntax examples and not counted.
+  - Embed targets match by vault-relative path or by file name, case-insensitive.
+  - The approval digest matches the plugin: SHA-256 of the decoded text (BOM
+    removed) as UTF-8 bytes, keyed by the vault-relative path with `/`.
+
+Third-party source:
+  EMBED_RE, NATIVE_SIZE_RE, KEYED_SIZE_RE, LENGTH_RE and SIZE_SPLIT_RE are ported
+  from HTML Frame (https://github.com/aStudyMachine/obsidian-html-frame),
+  src/parse/embed-ref.ts at commit 80ca160, so that this check accepts exactly
+  what the plugin accepts. HTML Frame is Copyright (c) 2026 HTML Frame
+  contributors and released under the MIT License. If the plugin changes its
+  parser, these patterns must follow.
+
+Usage:
+    python tools/check_interactive.py
+    python tools/check_interactive.py --render Domain/Interactive/Note_topic.html
+"""
+import argparse
+import hashlib
+import html as html_lib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules"}
+HTML_EXTS = (".html", ".htm")
+INTERACTIVE_DIR = "Interactive"
+PLUGIN_SETTINGS = os.path.join(".obsidian", "plugins", "html-frame", "data.json")
+RENDER_WIDTHS = (700, 1600)  # note card about 700 px; expanded view about 1700 px on a 1920 screen
+RENDER_HEIGHT = 900
+RENDER_BUDGET_MS = 3000
+
+# ---------------------------------------------------------------------------
+# Pure logic: strings in, results out
+# ---------------------------------------------------------------------------
+
+FENCE_RE = re.compile(r"^[ \t]*(```|~~~)[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+# HTML Frame readWikiEmbed: /^!\[\[([^\]\r\n|]+?)(?:(\\?\|)([^\]\r\n]*))?\]\]/
+EMBED_RE = re.compile(r"!\[\[([^\]\r\n|]+?)(?:(\\?\|)([^\]\r\n]*))?\]\]")
+NATIVE_SIZE_RE = re.compile(r"^\s*(\d+)\s*(?:x\s*(\d+)\s*)?$", re.I)
+KEYED_SIZE_RE = re.compile(r"^\s*(width|height)\s*[:=]?\s*(.+?)\s*$", re.I)
+LENGTH_RE = re.compile(r"^-?\d+(\.\d+)?(px|%|em|rem|vh|vw|ch|pt)?$", re.I)
+SIZE_SPLIT_RE = re.compile(r";|\\?\|")
+
+
+def strip_code(md_text):
+    """Remove fenced code blocks and inline code, keeping what renders as embeds."""
+    return INLINE_CODE_RE.sub("", FENCE_RE.sub("", md_text))
+
+
+def is_html_target(target):
+    clean = re.sub(r"[?#].*$", "", target.strip())
+    return clean.lower().endswith(HTML_EXTS)
+
+
+def find_html_embeds(md_text):
+    """Return [(target path, size token)] for .html/.htm embeds only."""
+    out = []
+    for m in EMBED_RE.finditer(strip_code(md_text)):
+        target = m.group(1).strip()
+        if is_html_target(target):
+            out.append((re.sub(r"[?#].*$", "", target), (m.group(3) or "").strip()))
+    return out
+
+
+def _valid_length(raw):
+    return bool(LENGTH_RE.match(raw.strip()))
+
+
+def parse_size_token(token):
+    """Parse a size token the way HTML Frame's parseSizeToken does.
+
+    Returns (size, invalid_parts): size is the {'width', 'height'} the plugin
+    applies; invalid_parts are the pieces the plugin silently drops.
+    """
+    size, invalid = {}, []
+    if not token.strip():
+        return size, invalid
+    for part in SIZE_SPLIT_RE.split(token):
+        if not part.strip():
+            continue
+        native = NATIVE_SIZE_RE.match(part)
+        if native:
+            size["width"] = f"{int(native.group(1))}px"
+            if native.group(2):
+                size["height"] = f"{int(native.group(2))}px"
+            continue
+        keyed = KEYED_SIZE_RE.match(part)
+        if keyed and _valid_length(keyed.group(2)):
+            size[keyed.group(1).lower()] = keyed.group(2).strip()
+            continue
+        invalid.append(part.strip())
+    return size, invalid
+
+
+def classify_size(token):
+    """'none' no size written; 'ok'; 'partial' applies but drops pieces; 'invalid' written but has no effect."""
+    size, invalid = parse_size_token(token)
+    if not token.strip():
+        return "none"
+    if not size:
+        return "invalid"
+    return "partial" if invalid else "ok"
+
+
+NAMESPACE_PREFIX = "http://www.w3.org/"
+URL_RE = re.compile(r"""https?://[A-Za-z0-9][^\s"'<>`)\\\u0080-\uffff]*""")
+TAG_RE = re.compile(r"<([A-Za-z][\w:-]*)\b([^>]*)>", re.S)
+ATTR_URL_RE = re.compile(
+    r"""\b(src|href|xlink:href|action|poster|data|srcset|background)\s*=\s*["']?\s*((?:https?:)?//[^"'\s>]+)""",
+    re.I)
+CSS_URL_RE = re.compile(r"""url\(\s*["']?\s*((?:https?:)?//[^"')\s]+)""", re.I)
+IMPORT_RE = re.compile(r"""@import\s+["']\s*((?:https?:)?//[^"'\s]+)""", re.I)
+JS_LOAD_RE = re.compile(
+    r"""\b(fetch|import|new\s+WebSocket|new\s+EventSource|\.open)\s*\(\s*(?:["'`]\s*[A-Z]+\s*["'`]\s*,\s*)?["'`]\s*((?:https?:)?//[^"'`\s]+)""",
+    re.I)
+
+
+def _is_namespace(url):
+    return url.startswith(NAMESPACE_PREFIX)
+
+
+def scan_urls(html_text):
+    """Return (loads, links, others): external resources loaded, outbound hyperlinks, other URLs."""
+    loads, links = [], []
+    for tag, attrs in TAG_RE.findall(html_text):
+        for name, url in ATTR_URL_RE.findall(attrs):
+            if _is_namespace(url):
+                continue
+            if name.lower() == "href" and tag.lower() in ("a", "area"):
+                links.append(url)
+            else:
+                loads.append((f"<{tag.lower()} {name.lower()}>", url))
+    for url in CSS_URL_RE.findall(html_text):
+        if not _is_namespace(url):
+            loads.append(("css url()", url))
+    for url in IMPORT_RE.findall(html_text):
+        if not _is_namespace(url):
+            loads.append(("@import", url))
+    for call, url in JS_LOAD_RE.findall(html_text):
+        if not _is_namespace(url):
+            loads.append((re.sub(r"\s+", " ", call.strip()) + "()", url))
+    # Other URLs: only http(s)://, since a bare `//` cannot be told apart from a JS comment
+    seen = {u for _, u in loads} | set(links)
+    others = []
+    for url in URL_RE.findall(html_text):
+        url = url.rstrip(".,;")
+        if _is_namespace(url) or url in seen or url in others:
+            continue
+        others.append(url)
+    return loads, links, others
+
+
+# The plugin's script sandbox grants only allow-scripts allow-popups: an opaque
+# origin with no modals, forms or downloads.
+SANDBOX_APIS = [
+    ("localStorage", re.compile(r"\blocalStorage\b"), "throws SecurityError in an opaque origin"),
+    ("sessionStorage", re.compile(r"\bsessionStorage\b"), "throws SecurityError in an opaque origin"),
+    ("indexedDB", re.compile(r"\bindexedDB\b"), "unavailable in an opaque origin"),
+    ("document.cookie", re.compile(r"document\.cookie\b"), "throws SecurityError in an opaque origin"),
+    ("history.pushState/replaceState", re.compile(r"history\.(pushState|replaceState)\b"),
+     "changing the URL of a srcdoc document throws SecurityError"),
+    ("parent/top", re.compile(r"\bwindow\.(parent|top)\b|(?<![\w.$])(parent|top)\.(document|location|window)\b"),
+     "cross-origin; the outer page is unreachable"),
+    ("alert/confirm/prompt", re.compile(r"(?<![\w.$])(alert|confirm|prompt)\s*\(|\bwindow\.(alert|confirm|prompt)\s*\("),
+     "no allow-modals; the call is ignored"),
+    ("<form> submit", re.compile(r"<form\b", re.I), "no allow-forms; submitting is blocked"),
+    ("download", re.compile(r"""\bdownload\s*=\s*["']|\.download\s*=""", re.I), "no allow-downloads; downloads are blocked"),
+]
+
+
+def scan_sandbox_apis(html_text):
+    """Return [(API, count, consequence)]."""
+    out = []
+    for name, pattern, effect in SANDBOX_APIS:
+        n = len(pattern.findall(html_text))
+        if n:
+            out.append((name, n, effect))
+    return out
+
+
+SCRIPT_TAG_RE = re.compile(r"<script\b[^>]*?(?:\bsrc\s*=|>(?!\s*</script)\s*\S)", re.I | re.S)
+HANDLER_RE = re.compile(r"<[A-Za-z][^>]*\son[a-z]+\s*=", re.I | re.S)
+JS_URL_RE = re.compile(r"""href\s*=\s*["']?\s*javascript:""", re.I)
+
+
+def has_script(html_text):
+    """Approximates the plugin's hasExecutableScript: <script>, on* handlers or javascript: links."""
+    return bool(SCRIPT_TAG_RE.search(html_text) or HANDLER_RE.search(html_text) or JS_URL_RE.search(html_text))
+
+
+BAD_CHAR_RE = re.compile("[\\ue000-\\uf8ff\\ufffd]")
+
+
+def count_bad_chars(text):
+    return len(BAD_CHAR_RE.findall(text))
+
+
+def decode_html(data):
+    """Strict UTF-8 decode with the BOM removed, as TextDecoder does; None on failure."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return None
+
+
+def text_digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def name_matches(html_name, note_names):
+    """Does the file name start with the name of an embedding note plus an underscore."""
+    stem = os.path.splitext(html_name)[0]
+    return any(stem.startswith(n + "_") for n in note_names)
+
+
+NOT_NEEDED = "not needed (no scripts)"
+APPROVED = "approved"
+
+
+def approval_status(needs_script, settings, rel_path, digest):
+    """One phrase for the approval state on this machine; settings None means no settings file."""
+    if not needs_script:
+        return NOT_NEEDED
+    if settings is None:
+        return "not approved (no plugin settings file on this machine)"
+    if not settings.get("allowHtmlScripts"):
+        return "not approved (scripts switched off)"
+    approved = (settings.get("approvedScriptFiles") or {}).get(rel_path)
+    if approved is None:
+        return "not approved"
+    if approved != digest:
+        return "content changed, approve again"
+    return APPROVED
+
+
+def in_interactive_dir(rel_path):
+    parts = rel_path.split("/")
+    return len(parts) >= 2 and parts[-2] == INTERACTIVE_DIR
+
+
+# ---------------------------------------------------------------------------
+# I/O
+# ---------------------------------------------------------------------------
+
+def walk_vault(root):
+    md, htmls = [], []
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS]
+        for fn in fns:
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            low = fn.lower()
+            if low.endswith(".md"):
+                md.append(rel)
+            elif low.endswith(HTML_EXTS):
+                htmls.append(rel)
+    return sorted(md), sorted(htmls)
+
+
+def read_bytes(root, rel):
+    with open(os.path.join(root, rel), "rb") as f:
+        return f.read()
+
+
+def read_settings(root):
+    path = os.path.join(root, PLUGIN_SETTINGS)
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def plugin_installed(root):
+    return os.path.isfile(os.path.join(root, ".obsidian", "plugins", "html-frame", "main.js"))
+
+
+def collect(root):
+    md_files, html_files = walk_vault(root)
+    by_rel = {h.lower(): h for h in html_files}
+    by_name = {}
+    for h in html_files:
+        by_name.setdefault(h.rsplit("/", 1)[-1].lower(), []).append(h)
+
+    embeds = {h: [] for h in html_files}   # html -> [(note, token)]
+    unresolved = []                         # (note, target)
+    for note in md_files:
+        try:
+            text = read_bytes(root, note).decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        for target, token in find_html_embeds(text):
+            key = target.replace("\\", "/").lstrip("/").lower()
+            hit = by_rel.get(key)
+            if hit is None:
+                cands = by_name.get(key.rsplit("/", 1)[-1], [])
+                hit = cands[0] if len(cands) == 1 else None
+            if hit is None:
+                unresolved.append((note, target))
+            else:
+                embeds[hit].append((note, token))
+    return html_files, embeds, unresolved
+
+
+def find_chrome():
+    env = os.environ.get("CHROME_PATH")
+    if env and os.path.isfile(env):
+        return env
+    candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    ]
+    for c in candidates:
+        if os.path.isfile(c):
+            return c
+    for name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "chrome"):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+CONSOLE_RE = re.compile(r'CONSOLE[^\]]*\]\s*"(.*)", source: (.*)$')
+
+
+def render(path, out_dir):
+    """Screenshot the page inside the plugin's sandbox; return (screenshot paths, console messages)."""
+    chrome = find_chrome()
+    if chrome is None:
+        raise RuntimeError("Chrome or Edge not found: install one, or point CHROME_PATH at the executable")
+    with open(path, "rb") as f:
+        text = decode_html(f.read())
+    if text is None:
+        raise RuntimeError(f"{path} is not UTF-8 and cannot be rendered")
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.splitext(os.path.basename(path))[0]
+    wrapper = os.path.join(out_dir, f"{stem}__sandbox.html")
+    with open(wrapper, "w", encoding="utf-8") as f:
+        f.write('<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
+                '<body style="margin:0;background:#fff">'
+                '<iframe sandbox="allow-scripts allow-popups" '
+                'style="border:0;width:100vw;height:100vh;display:block" srcdoc="'
+                + html_lib.escape(text, quote=True) + '"></iframe></body></html>')
+    url = "file:///" + os.path.abspath(wrapper).replace(os.sep, "/").lstrip("/")
+    shots, messages = [], []
+    for width in RENDER_WIDTHS:
+        shot = os.path.join(out_dir, f"{stem}_{width}.png")
+        profile = tempfile.mkdtemp(prefix="chrome_profile_", dir=out_dir)
+        cmd = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+               "--enable-logging=stderr", "--v=0",
+               f"--window-size={width},{RENDER_HEIGHT}",
+               f"--virtual-time-budget={RENDER_BUDGET_MS}",
+               f"--user-data-dir={profile}", f"--screenshot={shot}", url]
+        proc = subprocess.run(cmd, capture_output=True, timeout=120)
+        shutil.rmtree(profile, ignore_errors=True)
+        if not os.path.isfile(shot):
+            raise RuntimeError(f"Chrome produced no screenshot at width {width}: "
+                               f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")
+        shots.append(shot)
+        for line in proc.stderr.decode("utf-8", "replace").splitlines():
+            m = CONSOLE_RE.search(line)
+            if m and m.group(1) not in messages:
+                messages.append(m.group(1))
+    return shots, messages
+
+
+# ---------------------------------------------------------------------------
+# Shell
+# ---------------------------------------------------------------------------
+
+def check(root):
+    html_files, embeds, unresolved = collect(root)
+    settings = read_settings(root)
+    installed = plugin_installed(root)
+    n_err = n_warn = 0
+    lines = []
+
+    for rel in html_files:
+        errs, warns, info = [], [], []
+        data = read_bytes(root, rel)
+        text = decode_html(data)
+        users = embeds[rel]
+        note_names = sorted({u[0].rsplit("/", 1)[-1][:-3] for u in users})
+
+        if not in_interactive_dir(rel):
+            errs.append(f"location: not under `*/{INTERACTIVE_DIR}/`")
+        if not users:
+            errs.append("unreferenced: no note embeds it")
+        elif not name_matches(rel.rsplit("/", 1)[-1], note_names):
+            warns.append("file name does not start with an embedding note's name: " + ", ".join(note_names))
+        for note, token in users:
+            kind = classify_size(token)
+            info.append(f"embedded by: {note} ({token or 'no size'})")
+            if kind == "invalid":
+                errs.append(f"embed size not accepted by the plugin: `{token}` in {note}; "
+                            "use `height: 640px` or `800x600`")
+            elif kind == "partial":
+                bad = ", ".join(parse_size_token(token)[1])
+                warns.append(f"part of the embed size is ignored: `{bad}` in {note}")
+
+        if text is None:
+            errs.append("encoding: not UTF-8")
+        else:
+            bad = count_bad_chars(text)
+            if bad:
+                errs.append(f"encoding: {bad} corrupted characters (U+E000-U+F8FF, U+FFFD)")
+            loads, links, others = scan_urls(text)
+            for where, url in loads:
+                errs.append(f"external resource: {where} {url}")
+            for url in links:
+                warns.append(f"outbound hyperlink: {url}")
+            for url in others:
+                warns.append(f"URL present (confirm it is not loaded): {url}")
+            for name, n, effect in scan_sandbox_apis(text):
+                warns.append(f"sandbox API: {name} x{n}, {effect}")
+            needs = has_script(text)
+            if installed:
+                status = approval_status(needs, settings, rel, text_digest(text))
+            else:
+                status = "HTML Frame not installed on this machine" if needs else NOT_NEEDED
+            info.append(f"approval (this machine): {status}")
+            if status not in (APPROVED, NOT_NEEDED):
+                warns.append(f"approval: {status}")
+
+        lines.append(f"{rel}  {len(data) / 1024:.0f} KB")
+        lines += [f"  {s}" for s in info]
+        lines += [f"  x error   {s}" for s in errs]
+        lines += [f"  ! notice  {s}" for s in warns]
+        n_err += len(errs)
+        n_warn += len(warns)
+
+    if unresolved:
+        lines.append("embed target not found")
+        for note, target in unresolved:
+            lines.append(f"  x error   {note} -> {target}")
+        n_err += len(unresolved)
+
+    n_embeds = sum(len(v) for v in embeds.values())
+    print(f"{len(html_files)} HTML files, {n_embeds} embeds; {n_err} errors, {n_warn} notices")
+    for line in lines:
+        print(line)
+    return 1 if n_err else 0
+
+
+def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(description="Interactive page check (KB-VISUAL-005)")
+    ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    help="vault root (default: the parent of this script's folder)")
+    ap.add_argument("--render", metavar="HTML", help="screenshot this page inside the plugin's sandbox")
+    args = ap.parse_args(argv)
+
+    if args.render:
+        path = args.render if os.path.isabs(args.render) else os.path.join(args.root, args.render)
+        if not os.path.isfile(path):
+            print(f"file not found: {path}", file=sys.stderr)
+            return 1
+        out_dir = os.path.join(tempfile.gettempdir(), "obsidian-interactive-check")
+        try:
+            shots, messages = render(path, out_dir)
+        except (RuntimeError, subprocess.TimeoutExpired) as e:
+            print(f"render failed: {e}", file=sys.stderr)
+            return 1
+        print("Screenshots (check the layout by eye; one at card width, one at expanded width):")
+        for s in shots:
+            print(f"  {s}")
+        if messages:
+            print(f"{len(messages)} console messages:")
+            for m in messages:
+                mark = "x" if m.startswith("Uncaught") else "-"
+                print(f"  {mark} {m}")
+        else:
+            print("console messages: none")
+        return 0
+    return check(args.root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

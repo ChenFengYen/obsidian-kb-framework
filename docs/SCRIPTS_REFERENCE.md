@@ -11,6 +11,7 @@ v2 只保留診斷、圖譜與附件治理工具。所有工具預設提供資�
 | `audit_images.py` | 圖片引用與孤立附件稽核 | 只產生報告 |
 | `rename_images.py` | 依人工核准計畫重命名附件 | 會修改，先 dry-run |
 | `config.py` | 共用 vault 路徑與模組設定 | 不寫入 |
+| `check_interactive.py` | `KB-VISUAL-005` 的檢查：HTML 動態呈現檔的位置、引用、嵌入尺寸、外部資源、編碼、沙箱內會失效的 API、本機啟用狀態；`--render` 在與外掛相同的沙箱 iframe 裡用 headless Chrome 截兩種寬度的圖 | 不寫入；截圖寫入系統暫存目錄 |
 
 ## 常用命令
 
@@ -21,6 +22,15 @@ python Papers/scripts/vault_health.py --orphans
 python Papers/scripts/note_graph.py
 python Papers/scripts/audit_images.py
 ```
+
+## 動態呈現檔檢查
+
+```bash
+python tools/check_interactive.py
+python tools/check_interactive.py --render Domain/Interactive/Note_topic.html
+```
+
+預設模式有錯誤時結束碼為 1，只有提醒時為 0。嵌入語法的解析規則移植自 HTML Frame 外掛（MIT，出處與授權聲明見腳本檔頭），外掛改了解析規則時這裡要跟著改。`--render` 需要本機有 Chrome 或 Edge，找不到時以 `CHROME_PATH` 指定；它只產截圖，版面對不對由人看。外掛的審查紀錄與安裝方式見 `SETUP.md`〈Optional: interactive pages〉。
 
 ## 可選論文工具
 

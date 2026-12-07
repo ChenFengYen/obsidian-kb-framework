@@ -123,3 +123,7 @@ your-vault/                                產物，可獨立成一個 git repo
 ## 授權
 
 MIT License，全文見 [LICENSE](LICENSE)。
+
+### 第三方出處
+
+- `framework/check_interactive.py` 的嵌入語法解析規則移植自 [HTML Frame](https://github.com/aStudyMachine/obsidian-html-frame) 的 `src/parse/embed-ref.ts`（commit `80ca160`），Copyright (c) 2026 HTML Frame contributors，MIT License；移植範圍與授權聲明寫在該檔檔頭。本 repo 不含、也不散布 HTML Frame 外掛本身，安裝與審查紀錄見 [SETUP.md](docs/SETUP.md)〈Optional: interactive pages〉。

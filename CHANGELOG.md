@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.9.0 - 2026-12-07
+
+### Added
+
+- **`KB-VISUAL-005` 進 obsidian pack**：〈Use an interactive page only when a static figure cannot carry the relation〉。只有靜態圖、ASCII 圖或表格扛不住某個關係時才做 HTML 動態呈現，判準限三種情況（元素多到要讓讀者篩選、要理解的是狀態之間的變化、要切換條件比較）；另列不做的三種（一張圖說得完、一次性審閱頁、需要伺服器或會寫入的作業工具）。分工的檢查是「拿掉測試」：刪掉嵌入那一行，筆記論證仍須完整，因為外掛在 `.obsidian/`、通常不同步，沒裝的機器只看到一個連結。頁面放在領域的 `Interactive/`、檔名 `{嵌入它的筆記名}_{主題}.html`；產生器產出的頁面只在定版時才複製進 vault，理由同 `KB-OUTPUT-001` 的資料表。規約本身不指定外掛；它的前一關 `KB-VISUAL-004` 與相鄰的 `KB-VISUAL-003`、`KB-STRUCT-001`、`KB-VERIFY-006` 在框架仍是 reserved，所以以編號文字引用而不連結。上游 vault 2026-12-07 建立。
+- **`framework/check_interactive.py`**（標準函式庫）：上一條的檢查方式，並加入產生 vault 時複製到 `tools/` 的核心腳本。預設模式掃全庫 HTML 與嵌入它們的筆記，錯誤（結束碼 1）為位置不在 `Interactive/`、沒被引用、嵌入找不到、嵌入尺寸外掛不認得、載入外部資源、非 UTF-8 或含亂碼；提醒為檔名前綴、沙箱內會失效的 API、外部超連結、本機啟用狀態。`--render` 把頁面放進與外掛相同的 `sandbox="allow-scripts allow-popups"` iframe，以 headless Chrome 在 700 與 1600 px 各截一張圖並列出主控台訊息；直接開檔案不在沙箱裡，`history.replaceState` 這類呼叫的 SecurityError 看不出來。嵌入解析規則移植自 HTML Frame（MIT），出處與授權聲明在檔頭，README 新增〈第三方出處〉。
+- **`docs/SETUP.md`〈Optional: interactive pages〉**：框架不安裝外掛，只記錄建置與測試時用的 HTML Frame——repo、授權、測試過的 commit `80ca160`、兩種沙箱的差別、逐檔以 SHA-256 核准；並警告不要按它設定頁的「Agent Skill」，那會改寫 vault 根目錄的 `AGENTS.md`。`docs/SCRIPTS_REFERENCE.md` 補工具說明。
+
+### Fixed
+
+- **`vault_health.py` 把 `.html`、`.htm` 當附件**：原本 `![[page.html]]` 會被當成指向不存在的筆記而計入壞連結；現在存在就不計、不存在則列入「疑似缺附件」。
+
+### Tests
+
+- 新增 `tests/test_check_interactive.py`（23 則，案例取自上游實際遇到的情況：`100%x760` 被外掛靜默忽略、SVG 命名空間不算外部資源、`history.replaceState` 在沙箱裡失效、BOM 不影響核准雜湊等），`test_setup.py` 新增兩則：產生的 vault 同時拿到規約與 `tools/check_interactive.py` 且在空 vault 上結束碼為 0；嵌入的 HTML 不算壞連結（已確認拿掉修正時這一則會失敗）。
+
 ## 2.8.2 - 2026-11-25
 
 ### Added
