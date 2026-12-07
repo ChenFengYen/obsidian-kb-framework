@@ -130,6 +130,20 @@ class PageFactsTests(unittest.TestCase):
         self.assertFalse(ci.in_interactive_dir('A_x.html'))
 
 
+class RenderHelperTests(unittest.TestCase):
+    def test_hash_slug_names_each_render_state(self):
+        # KB-VISUAL-006 rule 9: "on open" and "#step=8" must land in separate screenshot files
+        self.assertEqual(ci.hash_slug(''), 'start')
+        self.assertEqual(ci.hash_slug('#step=8'), 'step-8')
+        self.assertEqual(ci.hash_slug('#step=3&phase=2'), 'step-3-phase-2')
+
+    def test_page_url_keeps_the_hash(self):
+        url = ci.page_url(str(Path(tempfile.gettempdir()) / 'page.html'), 'step=8')
+        self.assertTrue(url.startswith('file:///'))
+        self.assertTrue(url.endswith('page.html#step=8'))
+        self.assertFalse(ci.page_url('page.html').endswith('#'))
+
+
 class WholeVaultTests(unittest.TestCase):
     def test_check_reports_each_kind_of_error(self):
         with tempfile.TemporaryDirectory() as tmp:

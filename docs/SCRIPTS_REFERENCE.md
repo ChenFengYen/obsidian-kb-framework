@@ -28,9 +28,10 @@ python tools/audit_images.py
 ```bash
 python tools/check_interactive.py
 python tools/check_interactive.py --render Domain/Interactive/Note_topic.html
+python tools/check_interactive.py --render Domain/Interactive/Note_topic.html --hash "#step=8"
 ```
 
-預設模式有錯誤時結束碼為 1，只有提醒時為 0。嵌入語法的解析規則移植自 HTML Frame 外掛（MIT，出處與授權聲明見腳本檔頭），外掛改了解析規則時這裡要跟著改。`--render` 需要本機有 Chrome 或 Edge，找不到時以 `CHROME_PATH` 指定；它只產截圖，版面對不對由人看。外掛的審查紀錄與安裝方式見 `SETUP.md`〈Optional: interactive pages〉。
+預設模式有錯誤時結束碼為 1，只有提醒時為 0。嵌入語法的解析規則移植自 HTML Frame 外掛（MIT，出處與授權聲明見腳本檔頭），外掛改了解析規則時這裡要跟著改。`--render` 需要本機有 Chrome 或 Edge，找不到時以 `CHROME_PATH` 指定；它只產截圖，版面對不對由人看。截圖直接開頁面檔、在約 700 與 1600 px 各截一張，每個 `--hash` 再多截一組（逐步解說型頁面用它截「走到最後一步」的狀態，見 `KB-VISUAL-006`）；主控台訊息則在與外掛相同的沙箱 iframe 裡收。兩者分開，是因為沙箱 iframe 裡的計時器在 headless 截圖前不會觸發，靠計時器到達的狀態會停在初始畫面。相對路徑先找目前目錄，再相對 vault 根目錄。外掛的審查紀錄與安裝方式見 `SETUP.md`〈Optional: interactive pages〉。
 
 ## 可選論文工具
 

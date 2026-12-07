@@ -18,9 +18,11 @@ Default mode (static, whole vault):
     - outbound hyperlinks and other URLs (SVG/XML namespaces excluded)
     - approval state on this machine, read from the HTML Frame settings file
 
-`--render <file>`: places the page in a sandboxed iframe identical to the
-plugin's, takes one headless Chrome screenshot at the note card width and one at
-the expanded view width, and lists what the page printed to the console. It only
+`--render <file> [--hash "#step=8" ...]`: takes one headless Chrome screenshot at
+the note card width and one at the expanded view width; each `--hash` adds one
+more pair, so a step-by-step page can be checked in its "last step reached"
+state (KB-VISUAL-006, rule 9). The page also runs once in a sandboxed iframe
+identical to the plugin's, to list what it prints to the console. It only
 produces screenshots for a person to look at; it does not judge the layout.
 
 Method:
@@ -43,6 +45,7 @@ Third-party source:
 Usage:
     python tools/check_interactive.py
     python tools/check_interactive.py --render Domain/Interactive/Note_topic.html
+    python tools/check_interactive.py --render Domain/Interactive/Note_topic.html --hash "#step=8"
 """
 import argparse
 import hashlib
@@ -363,8 +366,49 @@ def find_chrome():
 CONSOLE_RE = re.compile(r'CONSOLE[^\]]*\]\s*"(.*)", source: (.*)$')
 
 
-def render(path, out_dir):
-    """Screenshot the page inside the plugin's sandbox; return (screenshot paths, console messages)."""
+def hash_slug(h):
+    """A file-name-safe form of a URL hash; 'start' when there is none."""
+    s = re.sub(r"[^A-Za-z0-9]+", "-", (h or "").lstrip("#")).strip("-")
+    return s or "start"
+
+
+def page_url(path, h=""):
+    """file:// URL of a local file, optionally with a hash such as #step=8."""
+    if h and not h.startswith("#"):
+        h = "#" + h
+    return "file:///" + os.path.abspath(path).replace(os.sep, "/").lstrip("/") + (h or "")
+
+
+def _chrome_run(chrome, url, width, shot, work):
+    profile = tempfile.mkdtemp(prefix="chrome_profile_", dir=work)
+    cmd = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+           "--enable-logging=stderr", "--v=0",
+           f"--window-size={width},{RENDER_HEIGHT}",
+           f"--virtual-time-budget={RENDER_BUDGET_MS}",
+           f"--user-data-dir={profile}", f"--screenshot={shot}", url]
+    proc = subprocess.run(cmd, capture_output=True, timeout=120)
+    shutil.rmtree(profile, ignore_errors=True)
+    if not os.path.isfile(shot):
+        raise RuntimeError(f"Chrome produced no screenshot at width {width}: "
+                           f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")
+    return proc.stderr.decode("utf-8", "replace")
+
+
+def render(path, out_dir, hashes=()):
+    """Screenshots for a person to look at, plus the console messages the page
+    prints inside the plugin's sandbox.
+
+    Two channels, kept apart:
+      - Console messages: the page runs in a sandboxed iframe identical to the
+        plugin's (allow-scripts allow-popups); calls that fail only there, such
+        as history.replaceState, are visible only this way.
+      - Screenshots: the page file is opened directly. Timers inside a
+        sandboxed iframe do not fire before a headless screenshot (measured
+        upstream on a minimal page: a 60 ms setTimeout never ran), so any state
+        reached through a timer would be captured in its initial form.
+    Each state (on open, plus one per hash) is captured at both widths.
+    Returns ([(state, width, screenshot path)], console messages).
+    """
     chrome = find_chrome()
     if chrome is None:
         raise RuntimeError("Chrome or Edge not found: install one, or point CHROME_PATH at the executable")
@@ -374,6 +418,12 @@ def render(path, out_dir):
         raise RuntimeError(f"{path} is not UTF-8 and cannot be rendered")
     os.makedirs(out_dir, exist_ok=True)
     stem = os.path.splitext(os.path.basename(path))[0]
+    shots, messages = [], []
+    for h in ("",) + tuple(hashes):
+        for width in RENDER_WIDTHS:
+            shot = os.path.join(out_dir, f"{stem}_{hash_slug(h)}_{width}.png")
+            _chrome_run(chrome, page_url(path, h), width, shot, out_dir)
+            shots.append((h or "on open", width, shot))
     wrapper = os.path.join(out_dir, f"{stem}__sandbox.html")
     with open(wrapper, "w", encoding="utf-8") as f:
         f.write('<!DOCTYPE html><html><head><meta charset="utf-8"></head>'
@@ -381,26 +431,12 @@ def render(path, out_dir):
                 '<iframe sandbox="allow-scripts allow-popups" '
                 'style="border:0;width:100vw;height:100vh;display:block" srcdoc="'
                 + html_lib.escape(text, quote=True) + '"></iframe></body></html>')
-    url = "file:///" + os.path.abspath(wrapper).replace(os.sep, "/").lstrip("/")
-    shots, messages = [], []
-    for width in RENDER_WIDTHS:
-        shot = os.path.join(out_dir, f"{stem}_{width}.png")
-        profile = tempfile.mkdtemp(prefix="chrome_profile_", dir=out_dir)
-        cmd = [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
-               "--enable-logging=stderr", "--v=0",
-               f"--window-size={width},{RENDER_HEIGHT}",
-               f"--virtual-time-budget={RENDER_BUDGET_MS}",
-               f"--user-data-dir={profile}", f"--screenshot={shot}", url]
-        proc = subprocess.run(cmd, capture_output=True, timeout=120)
-        shutil.rmtree(profile, ignore_errors=True)
-        if not os.path.isfile(shot):
-            raise RuntimeError(f"Chrome produced no screenshot at width {width}: "
-                               f"{proc.stderr.decode('utf-8', 'replace')[-400:]}")
-        shots.append(shot)
-        for line in proc.stderr.decode("utf-8", "replace").splitlines():
-            m = CONSOLE_RE.search(line)
-            if m and m.group(1) not in messages:
-                messages.append(m.group(1))
+    err = _chrome_run(chrome, page_url(wrapper), RENDER_WIDTHS[0],
+                      os.path.join(out_dir, f"{stem}__sandbox.png"), out_dir)
+    for line in err.splitlines():
+        m = CONSOLE_RE.search(line)
+        if m and m.group(1) not in messages:
+            messages.append(m.group(1))
     return shots, messages
 
 
@@ -489,30 +525,34 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Interactive page check (KB-VISUAL-005)")
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                     help="vault root (default: the parent of this script's folder)")
-    ap.add_argument("--render", metavar="HTML", help="screenshot this page inside the plugin's sandbox")
+    ap.add_argument("--render", metavar="HTML", help="screenshot this page and collect its console messages in the plugin's sandbox")
+    ap.add_argument("--hash", action="append", default=[], metavar="#HASH",
+                    help='also capture the state at this URL hash, e.g. "#step=8"; repeatable')
     args = ap.parse_args(argv)
 
     if args.render:
-        path = args.render if os.path.isabs(args.render) else os.path.join(args.root, args.render)
+        path = args.render
+        if not os.path.isabs(path) and not os.path.isfile(path):
+            path = os.path.join(args.root, path)  # relative: current folder first, then the vault root
         if not os.path.isfile(path):
             print(f"file not found: {path}", file=sys.stderr)
             return 1
         out_dir = os.path.join(tempfile.gettempdir(), "obsidian-interactive-check")
         try:
-            shots, messages = render(path, out_dir)
+            shots, messages = render(path, out_dir, args.hash)
         except (RuntimeError, subprocess.TimeoutExpired) as e:
             print(f"render failed: {e}", file=sys.stderr)
             return 1
-        print("Screenshots (check the layout by eye; one at card width, one at expanded width):")
-        for s in shots:
-            print(f"  {s}")
+        print("Screenshots (check the layout by eye; each state at card width and at expanded width):")
+        for state, width, s in shots:
+            print(f"  {state}  {width} px  {s}")
         if messages:
-            print(f"{len(messages)} console messages:")
+            print(f"{len(messages)} console messages (in the sandbox):")
             for m in messages:
                 mark = "x" if m.startswith("Uncaught") else "-"
                 print(f"  {mark} {m}")
         else:
-            print("console messages: none")
+            print("console messages (in the sandbox): none")
         return 0
     return check(args.root)
 

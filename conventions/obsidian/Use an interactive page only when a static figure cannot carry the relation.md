@@ -78,3 +78,4 @@ Can one figure show this relation at a glance? Then draw the figure. If not, doe
 - `Separate temporary work from durable knowledge` - why generated pages enter the vault only when frozen.
 - `KB-STRUCT-001` (vault directory structure) - where `Interactive/` sits in a domain.
 - `KB-VERIFY-006` (generated documents require a render read-back) - the render check before handing over.
+- `Lay out an interactive page so changes and hand-offs stay visible` - once a page is built: layout, navigation, hand-offs and copyable text.

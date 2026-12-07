@@ -100,6 +100,7 @@ has always had. `lifecycle` is that table's own vocabulary, `active` or
 | `KB-VISUAL-003` | ASCII diagram alignment | ASCII示意圖對齊規約 | reserved | — | — |
 | `KB-VISUAL-004` | [[Fix the figure and its caption, do not add text around it]] | 圖與圖說精簡 | shipped | obsidian | — |
 | `KB-VISUAL-005` | [[Use an interactive page only when a static figure cannot carry the relation]] | 何時用動態呈現 | shipped | obsidian | — |
+| `KB-VISUAL-006` | [[Lay out an interactive page so changes and hand-offs stay visible]] | 動態呈現頁面的版面與互動 | shipped | obsidian | — |
 | `KB-VOCAB-001` | Classification vocabularies must be closed | 分類詞彙必須封閉 | reserved | — | — |
 | `KB-WRITING-001` | [[Notes teach, they do not log edits]] | 筆記不寫修改過程 | shipped | core | — |
 | `KB-WRITING-002` | Choose a narrative mode before enriching a note | 豐富筆記先選敘事模式 | reserved | — | — |
