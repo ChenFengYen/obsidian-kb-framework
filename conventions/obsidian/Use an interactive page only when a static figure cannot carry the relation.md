@@ -21,7 +21,7 @@ status: active
 
 ## Three cases, and only these
 
-Fix the figure first (`KB-VISUAL-004`). If the figure cannot be fixed, check whether one of these applies:
+Fix the figure first (`Fix the figure and its caption, do not add text around it`). If the figure cannot be fixed, check whether one of these applies:
 
 | Case | Why a static figure falls short | Example |
 |---|---|---|
@@ -73,7 +73,7 @@ Can one figure show this relation at a glance? Then draw the figure. If not, doe
 
 ## Related
 
-- `KB-VISUAL-004` (fix the figure and its caption) - the step before: fix the figure, and build a page only if that fails.
+- `Fix the figure and its caption, do not add text around it` - the step before: fix the figure, and build a page only if that fails.
 - `KB-VISUAL-003` (ASCII diagram alignment) - the default form; a page is the exception.
 - `Separate temporary work from durable knowledge` - why generated pages enter the vault only when frozen.
 - `KB-STRUCT-001` (vault directory structure) - where `Interactive/` sits in a domain.

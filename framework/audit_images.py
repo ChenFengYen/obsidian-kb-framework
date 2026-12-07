@@ -8,7 +8,9 @@ Cross-references with ![[...]] embeds in all .md files to identify:
   - Stray images outside of Pic/ directories
   - Double-extension issues
 
-Outputs a structured report to Papers/scripts/image_audit_report.md.
+Outputs a structured report outside the vault, to
+<tempdir>/obsidian-vault-audit/image_audit_report.md (override with
+VAULT_AUDIT_REPORT_DIR).
 
 Usage:
     python audit_images.py              # Full audit
@@ -18,6 +20,7 @@ Usage:
 import argparse
 import os
 import re
+import tempfile
 from collections import defaultdict
 from datetime import datetime
 
@@ -27,9 +30,14 @@ from config import VAULT_ROOT, DOMAIN_FOLDERS, PDF_ASSETS_DIR
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".svg", ".webp"}
 
 # ── Output ───────────────────────────────────────────────────
-REPORT_FILE = os.path.join(
-    VAULT_ROOT, "Papers", "scripts", "image_audit_report.md"
+# Same rule as vault_health.py: generated reports never land inside the vault.
+REPORT_DIR = os.path.normpath(
+    os.environ.get(
+        "VAULT_AUDIT_REPORT_DIR",
+        os.path.join(tempfile.gettempdir(), "obsidian-vault-audit"),
+    )
 )
+REPORT_FILE = os.path.join(REPORT_DIR, "image_audit_report.md")
 
 # ── Naming pattern classifiers ───────────────────────────────
 PASTED_RE = re.compile(r"^Pasted image \d{14}\.png$")
@@ -322,6 +330,7 @@ def main():
     # 5. Generate report
     report = generate_report(all_images, references, root_images)
 
+    os.makedirs(REPORT_DIR, exist_ok=True)
     with open(REPORT_FILE, "w", encoding="utf-8") as f:
         f.write(report)
 

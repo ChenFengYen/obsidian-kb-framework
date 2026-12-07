@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.10.0 - 2026-12-07
+
+### Added
+
+- **`KB-VISUAL-004` 進 obsidian pack**：〈Fix the figure and its caption, do not add text around it〉。圖讀不懂時修圖與圖說本身，不在圖外補段落；依「圖有沒有顯露核心資訊 → 圖說有沒有可刪的句子 → 兩者都沒問題才補，補在圖說裡」的順序檢查。圖說只留讀圖編碼與正文沒寫過的那一個結果，同一結果全篇只寫一次；附刪句測試與一則已否決做法（每張圖前加帶主張的入口句）。上游 vault 的三個例子都指向特定筆記，這裡保留機制與句數、拿掉筆記身分。它引用的 `KB-VISUAL-003`、`KB-WRITING-004`、`KB-TABLE-001`、`KB-VERIFY-006` 仍是 reserved，以編號文字引用。
+
+### Changed
+
+- `KB-VISUAL-005` 改以名稱引用 `KB-VISUAL-004`，因為後者已收錄。
+
+### Fixed
+
+- **`audit_images.py` 在產生的 vault 裡一執行就失敗**：報告路徑寫死為 `Papers/scripts/image_audit_report.md`，而沒啟用論文模組的 vault 沒有這個目錄，`open()` 直接 `FileNotFoundError`；就算目錄存在，報告也會落在 vault 裡被同步提交。改為寫到系統暫存目錄的 `obsidian-vault-audit/`，可用 `VAULT_AUDIT_REPORT_DIR` 覆寫，與 `vault_health.py` 同一規則。上游 vault 2026-10-21 已這樣修過。
+- `docs/SCRIPTS_REFERENCE.md` 與 `docs/PIPELINE_OPS_GUIDE.md` 的指令範例由 `Papers/scripts/` 改為 `tools/`，那才是產生 vault 時核心腳本的位置；論文模組的腳本仍在 `Papers/scripts/`。
+
+### Tests
+
+- `test_setup.py` 新增一則：在預設設定產生的 vault 裡執行 `tools/audit_images.py`，結束碼須為 0、報告須寫在 vault 外、vault 內不得多出檔案；已確認換回舊版檔案時這一則會失敗。
+
 ## 2.9.0 - 2026-12-07
 
 ### Added

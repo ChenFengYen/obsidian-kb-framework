@@ -8,7 +8,7 @@ v2 只保留診斷、圖譜與附件治理工具。所有工具預設提供資�
 |:--|:--|:--|
 | `vault_health.py` | richness、孤兒、壞連結、MOC 覆蓋 | 報告寫入系統暫存目錄 |
 | `note_graph.py` | hub、bridge、cluster、跨領域缺口 | 報告或 JSON |
-| `audit_images.py` | 圖片引用與孤立附件稽核 | 只產生報告 |
+| `audit_images.py` | 圖片引用與孤立附件稽核 | 只產生報告，寫入系統暫存目錄（`VAULT_AUDIT_REPORT_DIR` 可改） |
 | `rename_images.py` | 依人工核准計畫重命名附件 | 會修改，先 dry-run |
 | `config.py` | 共用 vault 路徑與模組設定 | 不寫入 |
 | `check_interactive.py` | `KB-VISUAL-005` 的檢查：HTML 動態呈現檔的位置、引用、嵌入尺寸、外部資源、編碼、沙箱內會失效的 API、本機啟用狀態；`--render` 在與外掛相同的沙箱 iframe 裡用 headless Chrome 截兩種寬度的圖 | 不寫入；截圖寫入系統暫存目錄 |
@@ -16,11 +16,11 @@ v2 只保留診斷、圖譜與附件治理工具。所有工具預設提供資�
 ## 常用命令
 
 ```bash
-python Papers/scripts/vault_health.py --summary
-python Papers/scripts/vault_health.py --broken-links
-python Papers/scripts/vault_health.py --orphans
-python Papers/scripts/note_graph.py
-python Papers/scripts/audit_images.py
+python tools/vault_health.py --summary
+python tools/vault_health.py --broken-links
+python tools/vault_health.py --orphans
+python tools/note_graph.py
+python tools/audit_images.py
 ```
 
 ## 動態呈現檔檢查

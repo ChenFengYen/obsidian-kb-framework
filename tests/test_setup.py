@@ -263,6 +263,24 @@ class SetupTests(unittest.TestCase):
                 ignored = subprocess.run(['git', 'check-ignore', '-q', rel], cwd=target)
                 self.assertEqual(ignored.returncode, 0, rel + ' would be committed')
 
+    def test_image_audit_runs_in_a_generated_vault_and_reports_outside_it(self):
+        '''audit_images.py used to write to Papers/scripts/, which a vault
+        without the paper module does not have, so it crashed before writing
+        anything; and a report inside the vault would be committed by sync.'''
+        cfg = yaml.safe_load((ROOT / 'vault_config.yaml.example').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'vault'
+            setup_v2.create_vault(cfg, target)
+            reports = Path(tmp) / 'reports'
+            before = {p for p in target.rglob('*')}
+            env = dict(os.environ, VAULT_AUDIT_REPORT_DIR=str(reports))
+            run = subprocess.run([sys.executable, str(target / 'tools' / 'audit_images.py')],
+                                 cwd=target, capture_output=True, env=env)
+            self.assertEqual(run.returncode, 0, run.stderr.decode('utf-8', 'replace'))
+            self.assertTrue((reports / 'image_audit_report.md').is_file())
+            created = {p for p in target.rglob('*')} - before
+            self.assertEqual({p for p in created if '__pycache__' not in p.parts}, set())
+
     def test_interactive_page_rule_ships_with_its_check(self):
         '''KB-VISUAL-005 tells the agent to run tools/check_interactive.py, so a
         vault that receives the rule must also receive the tool, and the tool
