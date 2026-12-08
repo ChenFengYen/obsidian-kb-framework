@@ -17,7 +17,7 @@ status: active
 
 ## In one line
 
-> Build an interactive HTML page only when a static figure, an ASCII diagram or a table cannot carry the relation; the page supports the note, and the note's argument must stand without it. Pages live in each domain's `Interactive/` folder, are embedded in the note as a preview card, and are worked with in the plugin's expanded view.
+> Build an interactive HTML page only when a static figure, an ASCII diagram or a table cannot carry the relation; the page supports the note, and the note's argument must stand without it. A page holds only the elements, relations and changes that answer its question; all other text goes back to the note. Pages live in each domain's `Interactive/` folder, are embedded in the note as a preview card, and are worked with in the plugin's expanded view.
 
 ## Three cases, and only these
 
@@ -39,7 +39,20 @@ If none applies, draw the figure.
 
 ## How the note and the page divide the work
 
-Claims, prose, ASCII diagrams and the core concept figures belong in the note; the page carries only the part that moves.
+Claims, prose, ASCII diagrams and the core concept figures belong in the note. A page holds only the three kinds of content that answer its question:
+
+| Content | What it is | Example |
+|---|---|---|
+| Elements | The things the reader identifies and picks | The 56 tables of a layered schema diagram; the 47 note cards of a map-of-content overview |
+| Relations | Lines between elements: directed, followed from either end, or undirected | Foreign keys, directed but followed from either end; a map-of-content overview's 15 relations, 7 directed and 8 undirected |
+| Changes | How the same data changes between steps or conditions | In a walkthrough of a small language model, the same numbers widen from (5, 8) to (5, 32) and narrow back to (5, 8) |
+
+"Does it move" cannot judge the still text on a page - the cards and groups of a map-of-content overview are all still; the three kinds can. This is the subtraction of `Fix the figure and its caption, do not add text around it` applied to HTML: the figure draws only its subject, and the explanation goes in the body text.
+
+**Move-back test**: for each passage of text on the page, ask "if this moved to the note, what would the reader miss while working the page?" If nothing, it belongs in the note. For example, the language-model walkthrough's loss step shows only the loss value and the guessing baseline ln 8; why the model does worse than guessing is argument, and the note carries it. Two kinds of text stay on the page:
+
+1. **Operating hints**: how to zoom, and what appears where you click. In the note they are not where the reader needs them.
+2. **Legend and source**: the legend needed to read the drawing, and what produced the page and where to change it. The schema diagram's panel ends with both: which keys are deliberately not drawn is legend; the file the content comes from and the deck the layout follows are source.
 
 **Removal test**: delete the embed line; the note's argument must still be complete. This is not a matter of style. Plugins live in `.obsidian/`, which is usually not synced, so on a machine or phone without the plugin the embed shows up as a bare link.
 
@@ -58,6 +71,7 @@ Rendering a local page with its scripts needs a plugin that places the page in a
 - One self-contained file, written by you or produced by your own generator. No external resources: no fonts, CDNs or image URLs.
 - A page produced by a generator keeps its working copy beside the generator, outside the vault, and is copied into `Interactive/` **only when it is frozen**. Copying every regeneration commits a file of hundreds of kilobytes each time and syncs that history to every machine, for the same reason data tables stay out of the vault (`Separate temporary work from durable knowledge`).
 - Change the layout in the generator, not in the produced HTML; a hand edit is overwritten by the next run.
+- Links from the page to notes are written into the page as `obsidian://open?vault=...&file=...&paneType=tab`, not assembled by script. Obsidian rewrites links inside notes when a note is renamed or moved, but not URLs inside HTML; a literal URL is what lets `tools/check_interactive.py` report a target that no longer exists. Without `paneType`, Obsidian replaces the most recently used tab, so the note holding the page is replaced when the reader opens a link; `paneType=tab` opens a new tab.
 - Render it before handing it over (`KB-VERIFY-006`), at the note's reading width (about 700 px) and at the expanded view's width, and operate it once at each.
 - After adding or updating a page, run `python tools/check_interactive.py` and clear every error; confirm the layout on the two screenshots from `--render`, which renders the page in the same sandbox at those two widths.
 

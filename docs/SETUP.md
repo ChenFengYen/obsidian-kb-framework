@@ -50,6 +50,20 @@ Vaults generated before 2.8.0 have a `zotero-tools/` folder. Move its `.env` int
 
 Existing vaults should adopt v2 manually: add `AGENTS.md`, select Conventions, and validate behavior before changing established paths.
 
+## Obsidian plugins
+
+The framework works on files: agents read and write Markdown and need no plugin. Plugins change what you see in Obsidian and how the vault is kept, so they fall into three tiers.
+
+| Tier | Plugin (id) | What it is for | Notes |
+|---|---|---|---|
+| Strongly recommended | Git (`obsidian-git`) | Commits and syncs the vault on a timer. Several conventions put the editing history in Git rather than in notes (`Notes teach, they do not log edits`, `Preserve note and convention history`) and assume the vault is a repository (`Ignore rules must survive directory renames`). | Automatic commits carry a timestamp as their message, so Git records what changed but not why; write reasons in the note or a changelog. |
+| Recommended | PDF++ (`pdf-plus`) | Read and annotate PDFs inside Obsidian and link to a selected passage. | Useful with the `zotero` and paper modules. |
+| Recommended | Zotero Integration (`obsidian-zotero-desktop-connector`) | Import citations and annotations from Zotero desktop. | Desktop only. Pairs with the `zotero` module. |
+| Recommended | Dataview (`dataview`) | Query notes by their frontmatter fields (`Frontmatter remains structured`). | A query's result exists only inside Obsidian; an agent reading the file sees the query, not the result. Do not put a claim only in a query result. |
+| Recommended | HTML Frame (`html-frame`) | Run the interactive pages of `KB-VISUAL-005` inside a note. | Desktop only. Third-party, outside the community directory: build it from source; see the next section. |
+
+Anything else is personal workflow; the framework neither needs nor configures it. `.obsidian/` is normally not synced, so each machine installs and enables plugins on its own, and Obsidian's restricted mode blocks every community plugin until you turn it off for the vault.
+
 ## Optional: interactive pages
 
 `KB-VISUAL-005` (obsidian pack) allows a self-contained HTML page beside a note when a static figure cannot carry the relation. Obsidian's Markdown rendering strips `<script>`, so running such a page inside a note needs a plugin that places it in a sandboxed iframe. The framework does not install one; this section records the one it was built and tested against.
@@ -60,6 +74,7 @@ Existing vaults should adopt v2 manually: add `AGENTS.md`, select Conventions, a
 - Approval is per file: the plugin stores the vault-relative path and the SHA-256 of the file's text, and any change to the file revokes it. Approve only pages you wrote or your own generator produced.
 - **Do not press "Agent Skill" in its settings.** It writes agent instructions into `.agents/skills/` and can rewrite the vault-root `AGENTS.md`, which is the single authority for the rules this framework generates.
 - Resizing a card writes the new size back into the note's embed. `.html` and `.htm` files open as source text in the editor; the rendered page is in the card and in the expanded view.
+- Links in a page can open notes. The plugin turns every `<a>` into a new-window link, and `obsidian://open?vault=...&file=...` hands the request back to Obsidian, even when the page's scripts are not approved. Tested upstream on Obsidian desktop: a full path and a bare note name both open the note; `window.open` from an approved script also works; `paneType=tab` opens it in a new tab instead of replacing the current one, and `paneType=split` beside it.
 
 Embed a page from its note:
 

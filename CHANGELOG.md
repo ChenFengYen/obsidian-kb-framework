@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.12.0 - 2026-12-08
+
+### Changed
+
+- **`KB-VISUAL-005` 改寫〈How the note and the page divide the work〉**：原本「the page carries only the part that moves」判斷不了頁面上靜止的文字（上游 vault 的 MOC 總覽頁，卡片與群組全是靜止的），改成頁面只放回答它那個問題的三種成分：元素、關係（有方向、兩頭可查或沒有方向都算）、變化，三種各舉一個去身分的例子。新增〈Move-back test〉：頁面上每段文字搬回筆記後，讀者操作頁面時會不會少了什麼；兩種例外留在頁面——操作提示，以及圖例與來源。一句話版同步補上。說明它與 `Fix the figure and its caption` 是同一條減法。`KB-VISUAL-006` 的〈Related〉同步改掉「the page carries only what moves」。
+- **`KB-VISUAL-005`〈What the page itself must meet〉新增一條**：頁內連到筆記的網址寫死成 `obsidian://open?...&paneType=tab`，不在腳本裡拼接。理由：筆記改名或搬移時 Obsidian 不改寫 HTML 裡的網址，寫死才查得到；不給 `paneType` 時 Obsidian 會取代最後使用的分頁，嵌著頁面的那則筆記就被換掉。
+- **`docs/SETUP.md` 新增〈Obsidian plugins〉**：框架只操作檔案、不依賴外掛；外掛分三級——強烈建議 Git（多則規約把編輯歷程放在 Git）、推薦 PDF++／Zotero Integration／Dataview／HTML Frame（各註明用途與限制，例如 Dataview 的查詢結果 agent 讀不到）、其餘屬個人工作流。〈Optional: interactive pages〉補上頁內連結開啟筆記的實測行為。
+
+### Added
+
+- **`check_interactive.py` 檢查頁內筆記連結**：頁面裡寫死的 `obsidian://open` 網址，`file=` 的目標找不到算錯誤；只寫檔名而有同名檔、vault 名與本 vault 資料夾名不同、用本機絕對路徑 `path=`、網址由腳本拼出看不到目標，算提醒。解析先還原 HTML 實體、參數以 percent-decoding 解碼（`+` 不當空白）；`file=` 先當 vault 相對路徑（可省略 `.md`、不分大小寫），沒有 `/` 時再比對檔名。上游 vault 2026-12-08 實測完整路徑與只寫筆記名稱兩種寫法都能開啟筆記。
+
+### Tests
+
+- `tests/test_check_interactive.py` 新增五則（實體與 percent 解碼、`+` 不是空白、完整路徑與檔名都解析、搬走的筆記與同名檔、錯誤與提醒的分級），共 76 則。
+
+### Not synced
+
+- 上游 vault 同日新增的 MOC 總覽頁（`KB-VISUAL-006`〈四、MOC 總覽型〉、產生器 `moc_overview.py`、總覽頁過期檢查）沒有搬：產生器依賴上游 MOC 的寫法（`## §n` 分節、` —— ` 分隔說明），而它倚賴的 `KB-STRUCT-002` 在框架仍是 reserved。
+
 ## 2.11.0 - 2026-12-07
 
 ### Added

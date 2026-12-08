@@ -144,6 +144,45 @@ class RenderHelperTests(unittest.TestCase):
         self.assertFalse(ci.page_url('page.html').endswith('#'))
 
 
+VAULT = ['Stats/Map/Methods_MOC.md', 'Stats/Note/Heritability.md',
+         'Lab/Note/Error.md', 'Code/Note/Error.md', 'Lab/Pic/a.png']
+
+
+class NoteLinkTests(unittest.TestCase):
+    def test_scan_decodes_entities_and_percent_encoding(self):
+        page = ('<a href="obsidian://open?vault=Vault&amp;file=Stats/Map/Methods_MOC&amp;paneType=tab">1</a>'
+                '<a href="obsidian://open?vault=Vault&file=Heritabilit%79">2</a>')
+        found = [(v, f, p) for _, v, f, p in ci.scan_obsidian_links(page)]
+        self.assertEqual(found, [('Vault', 'Stats/Map/Methods_MOC', None), ('Vault', 'Heritability', None)])
+
+    def test_plus_is_not_a_space(self):
+        _, _, f, _ = ci.scan_obsidian_links('<a href="obsidian://open?file=C%2B%2B+tips">x</a>')[0]
+        self.assertEqual(f, 'C+++tips')
+
+    def test_full_path_and_bare_name_both_resolve(self):
+        # Both forms opened the note when tested upstream
+        self.assertEqual(ci.resolve_obsidian_file('Stats/Map/Methods_MOC', VAULT)[0], 'ok')
+        self.assertEqual(ci.resolve_obsidian_file('Methods_MOC', VAULT)[0], 'ok')
+        self.assertEqual(ci.resolve_obsidian_file('lab/pic/A.PNG', VAULT)[0], 'ok')
+
+    def test_moved_note_is_missing_and_shared_name_is_ambiguous(self):
+        self.assertEqual(ci.resolve_obsidian_file('Stats/Note/Methods_MOC', VAULT)[0], 'missing')
+        self.assertEqual(ci.resolve_obsidian_file('No such note', VAULT)[0], 'missing')
+        status, hits = ci.resolve_obsidian_file('Error', VAULT)
+        self.assertEqual((status, len(hits)), ('ambiguous', 2))
+
+    def test_levels(self):
+        page = ('<a href="obsidian://open?vault=Vault&file=Stats/Map/Methods_MOC">ok</a>'
+                '<a href="obsidian://open?vault=Vault&file=Old/Note/Heritability">moved</a>'
+                '<a href="obsidian://open?vault=Other&file=Error">shared name, other vault</a>'
+                '<a href="obsidian://open?path=C:/x/y.md">absolute</a>'
+                "<script>window.open('obsidian://open?vault=' + v + '&file=' + f)</script>")
+        errs, warns, n = ci.check_obsidian_links(page, VAULT, 'Vault')
+        self.assertEqual(n, 5)
+        self.assertEqual(errs, ["broken note link: 'Old/Note/Heritability' not found"])
+        self.assertEqual(len(warns), 4)  # other vault, shared name, path=, built by script
+
+
 class WholeVaultTests(unittest.TestCase):
     def test_check_reports_each_kind_of_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -160,7 +199,7 @@ class WholeVaultTests(unittest.TestCase):
             (root / 'Demo' / 'Interactive' / 'orphan.html').write_text('<p>x</p>', encoding='utf-8')
             (root / 'Demo' / 'Pic' / 'A_misplaced.html').write_text('<p>x</p>', encoding='utf-8')
 
-            html_files, embeds, unresolved = ci.collect(str(root))
+            html_files, embeds, unresolved, _ = ci.collect(str(root))
             self.assertEqual(unresolved, [('Demo/Note/A.md', 'missing.html')])
             self.assertEqual(embeds['Demo/Interactive/orphan.html'], [])
             with contextlib.redirect_stdout(io.StringIO()):

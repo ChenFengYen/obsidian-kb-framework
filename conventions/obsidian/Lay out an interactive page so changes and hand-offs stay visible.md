@@ -78,5 +78,5 @@ When the reader is on step k, can they see step k−1's output without scrolling
 ## Related
 
 - `Use an interactive page only when a static figure cannot carry the relation` - decides whether to build a page and where it lives; this rule covers what the page looks like.
-- `Fix the figure and its caption, do not add text around it` - the same subtraction: explanation stays in the note, the page carries only what moves.
+- `Fix the figure and its caption, do not add text around it` - the same subtraction: explanation stays in the note; what the page holds is judged by the three kinds of content in `Use an interactive page only when a static figure cannot carry the relation`, "How the note and the page divide the work".
 - `KB-VERIFY-006` (generated documents require a render read-back) - the basis of rule 9.

@@ -10,6 +10,8 @@ Default mode (static, whole vault):
     - embed size the plugin does not accept (e.g. `100%x760`)
     - external resource: src/href/url()/@import/fetch pointing to http(s) or `//`
     - encoding: not UTF-8, or contains U+E000-U+F8FF / U+FFFD
+    - broken note link: the target of an `obsidian://open?...&file=<target>` link
+      written in the page does not exist in the vault
   notices (exit code 0)
     - file name does not start with the name of a note that embeds it
     - part of an embed size is ignored by the plugin (the rest still applies)
@@ -17,6 +19,10 @@ Default mode (static, whole vault):
       call may already sit in try/catch, which this script cannot tell
     - outbound hyperlinks and other URLs (SVG/XML namespaces excluded)
     - approval state on this machine, read from the HTML Frame settings file
+    - note link that cannot be confirmed: a bare file name that several files
+      share, a vault name different from this vault's folder name, `path=` (an
+      absolute path on one machine), or a URL assembled by script with no
+      literal `file=`
 
 `--render <file> [--hash "#step=8" ...]`: takes one headless Chrome screenshot at
 the note card width and one at the expanded view width; each `--hash` adds one
@@ -33,6 +39,13 @@ Method:
   - Embed targets match by vault-relative path or by file name, case-insensitive.
   - The approval digest matches the plugin: SHA-256 of the decoded text (BOM
     removed) as UTF-8 bytes, keyed by the vault-relative path with `/`.
+  - Note links: only `obsidian://open` URLs written literally in the page.
+    HTML entities are decoded and parameters percent-decoded (`+` stays `+`).
+    `file=` is matched first as a vault-relative path (`.md` optional,
+    case-insensitive), then, when it has no `/`, as a file name. Tested upstream
+    (Obsidian desktop, HTML Frame 80ca160): both a full path and a bare note name
+    open the note. A URL built by script shows no target and can only be
+    flagged, so generators should write the URL into the page.
 
 Third-party source:
   EMBED_RE, NATIVE_SIZE_RE, KEYED_SIZE_RE, LENGTH_RE and SIZE_SPLIT_RE are ported
@@ -57,6 +70,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules"}
 HTML_EXTS = (".html", ".htm")
@@ -276,23 +290,83 @@ def in_interactive_dir(rel_path):
     return len(parts) >= 2 and parts[-2] == INTERACTIVE_DIR
 
 
+OBSIDIAN_OPEN_RE = re.compile(r"""obsidian://open\?[^"'`\s<>]*""", re.I)
+
+
+def scan_obsidian_links(html_text):
+    """Return [(url, vault, file, path)] for literal obsidian://open URLs, parameters decoded."""
+    out = []
+    for m in OBSIDIAN_OPEN_RE.finditer(html_text):
+        raw = m.group(0)
+        params = {}
+        for pair in html_lib.unescape(raw.split("?", 1)[1]).split("&"):
+            if not pair:
+                continue
+            key, _, value = pair.partition("=")
+            params.setdefault(urllib.parse.unquote(key).lower(), urllib.parse.unquote(value))
+        out.append((raw, params.get("vault"), params.get("file"), params.get("path")))
+    return out
+
+
+def resolve_obsidian_file(target, vault_files):
+    """Find the file an obsidian://open `file=` value names. vault_files are vault-relative, `/`-separated.
+
+    Returns (status, hits): 'ok', 'ambiguous' (bare name shared by several files) or 'missing'.
+    """
+    t = target.strip().replace("\\", "/").lstrip("/").lower()
+    lowered = {f.lower(): f for f in vault_files}
+    for cand in (t, t + ".md"):
+        if cand in lowered:
+            return "ok", [lowered[cand]]
+    if "/" in t:
+        return "missing", []
+    hits = [f for f in vault_files
+            if f.rsplit("/", 1)[-1].lower() in (t, t + ".md")]
+    if len(hits) == 1:
+        return "ok", hits
+    return ("ambiguous", hits) if hits else ("missing", [])
+
+
+def check_obsidian_links(html_text, vault_files, vault_name):
+    """Return (errors, notices, n_links) for the note links written in a page."""
+    errs, warns = [], []
+    links = scan_obsidian_links(html_text)
+    for raw, vault, target, path in links:
+        if vault and vault_name and vault != vault_name:
+            warns.append(f"note link names vault '{vault}', but this vault's folder is '{vault_name}': {raw}")
+        if path is not None and target is None:
+            warns.append(f"note link uses path= (an absolute path on one machine): {raw}")
+            continue
+        if not target:
+            warns.append(f"note link has no literal file=; it may be built by script and cannot be checked: {raw}")
+            continue
+        status, hits = resolve_obsidian_file(target, vault_files)
+        if status == "missing":
+            errs.append(f"broken note link: '{target}' not found")
+        elif status == "ambiguous":
+            warns.append(f"note link gives only the name '{target}', shared by {len(hits)} files: "
+                         + ", ".join(hits))
+    return errs, warns, len(links)
+
+
 # ---------------------------------------------------------------------------
 # I/O
 # ---------------------------------------------------------------------------
 
 def walk_vault(root):
-    md, htmls = [], []
+    md, htmls, every = [], [], []
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
+            every.append(rel)
             low = fn.lower()
             if low.endswith(".md"):
                 md.append(rel)
             elif low.endswith(HTML_EXTS):
                 htmls.append(rel)
-    return sorted(md), sorted(htmls)
+    return sorted(md), sorted(htmls), every
 
 
 def read_bytes(root, rel):
@@ -316,7 +390,7 @@ def plugin_installed(root):
 
 
 def collect(root):
-    md_files, html_files = walk_vault(root)
+    md_files, html_files, every = walk_vault(root)
     by_rel = {h.lower(): h for h in html_files}
     by_name = {}
     for h in html_files:
@@ -339,7 +413,7 @@ def collect(root):
                 unresolved.append((note, target))
             else:
                 embeds[hit].append((note, token))
-    return html_files, embeds, unresolved
+    return html_files, embeds, unresolved, every
 
 
 def find_chrome():
@@ -445,7 +519,8 @@ def render(path, out_dir, hashes=()):
 # ---------------------------------------------------------------------------
 
 def check(root):
-    html_files, embeds, unresolved = collect(root)
+    html_files, embeds, unresolved, every = collect(root)
+    vault_name = os.path.basename(os.path.abspath(root))
     settings = read_settings(root)
     installed = plugin_installed(root)
     n_err = n_warn = 0
@@ -489,6 +564,11 @@ def check(root):
                 warns.append(f"URL present (confirm it is not loaded): {url}")
             for name, n, effect in scan_sandbox_apis(text):
                 warns.append(f"sandbox API: {name} x{n}, {effect}")
+            link_errs, link_warns, n_links = check_obsidian_links(text, every, vault_name)
+            if n_links:
+                info.append(f"note links: {n_links}, {len(link_errs)} broken")
+            errs += link_errs
+            warns += link_warns
             needs = has_script(text)
             if installed:
                 status = approval_status(needs, settings, rel, text_digest(text))
