@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.13.0 - 2026-12-08
+
+### Added
+
+- **`KB-STRUCT-002` 進 obsidian pack**：〈MOCs record relations, not tables of contents〉。框架原本只在產生的 `AGENTS.md` 寫一句「MOC 是關係的敘事地圖，不是依字母排的連結清單」，本則把它寫成可檢驗的判準：開頭說出這張圖回答什麼問題與相鄰地圖的分工；連結說明寫關係不寫摘要（換圖測試、去連結測試）；跨圖關係寫在兩圖的交會點；`Map/` 只放地圖；新筆記落檔時要能從 MOC 走到；維護時不批次補連結、不建空 MOC、不把規則當全庫重寫的授權。上游 vault 的〈問題〉實測（30 張 MOC、693 則筆記）與各條例子保留數字與情境、拿掉筆記名稱。上游的〈總覽頁是衍生視圖〉依賴尚未搬的 MOC 總覽頁產生器，這裡只留通用原則：MOC 的任何圖都是從正文衍生的視圖，正文是唯一來源。它引用的 `KB-STRUCT-001`、`KB-WRITING-002`、`KB-WRITING-005` 仍是 reserved，以編號文字引用；上游以 `KB-LANG-002` 的前瞻立場說明修正時機，這裡把理由直接寫出。
+- **`framework/moc_health.py` 進 CORE_SCRIPTS**：本則的檢查，四項輸出（同圖孤立筆記、MOC 不可達筆記、共用筆記卻互不相連的 MOC 組合、有收錄筆記卻不連出任何 MOC 的 MOC）。移植自上游 vault，只用標準函式庫；首頁檔名改成 `--home`（預設 `Home.md`），MOC 的判定加上「位在 `Map/` 資料夾」；第 4 項排除還沒收錄任何筆記的地圖，否則新產生的 vault 會把空的領域範本與規約地圖報出來。核心邏輯拆成 `analyze()` 供測試。對上游 vault 實測，筆記數、未直接收錄、不可達與共用最多的兩組 MOC 組合，都與上游腳本的輸出一致。
+
+### Changed
+
+- `conventions/registry.md`：`KB-STRUCT-002` 由 reserved 改為 shipped／obsidian。
+- `docs/SCRIPTS_REFERENCE.md`：核心工具表與新增〈MOC 結構檢查〉一節。
+
+### Tests
+
+- 新增 `tests/test_moc_health.py` 六則（同圖孤立、樞紐筆記的可達性、共用筆記卻互不相連、frontmatter／程式碼區塊／嵌入不算連結而 aliases 會解析、首頁只當起點、整個資料夾跑一次）；`tests/test_setup.py` 新增一則：收到本則的 vault 一定也收到 `tools/moc_health.py`，且在新 vault 上跑得起來。共 83 則。
+
 ## 2.12.0 - 2026-12-08
 
 ### Changed

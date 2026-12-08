@@ -11,6 +11,7 @@ v2 只保留診斷、圖譜與附件治理工具。所有工具預設提供資�
 | `audit_images.py` | 圖片引用與孤立附件稽核 | 只產生報告，寫入系統暫存目錄（`VAULT_AUDIT_REPORT_DIR` 可改） |
 | `rename_images.py` | 依人工核准計畫重命名附件 | 會修改，先 dry-run |
 | `config.py` | 共用 vault 路徑與模組設定 | 不寫入 |
+| `moc_health.py` | `KB-STRUCT-002` 的檢查：同圖孤立筆記、MOC 不可達筆記、共用筆記卻互不相連的 MOC 組合、有收錄筆記卻不連出任何 MOC 的 MOC | 不寫入 |
 | `check_interactive.py` | `KB-VISUAL-005` 的檢查：HTML 動態呈現檔的位置、引用、嵌入尺寸、外部資源、編碼、沙箱內會失效的 API、本機啟用狀態；`--render` 在與外掛相同的沙箱 iframe 裡用 headless Chrome 截兩種寬度的圖 | 不寫入；截圖寫入系統暫存目錄 |
 
 ## 常用命令
@@ -21,7 +22,17 @@ python tools/vault_health.py --broken-links
 python tools/vault_health.py --orphans
 python tools/note_graph.py
 python tools/audit_images.py
+python tools/moc_health.py
 ```
+
+## MOC 結構檢查
+
+```bash
+python tools/moc_health.py
+python tools/moc_health.py --home Home.md --list-unreachable
+```
+
+輸出四項數字，對應 `KB-STRUCT-002` 的第 2、5、3 條與第 1、3 條。數字是線索不是判決：它指出該讀哪一張圖、哪一個交會點，關係句寫得好不好仍要人讀。MOC 的判定是檔名以 `_MOC.md` 結尾或位在 `Map/` 資料夾；首頁預設 `Home.md`，只當可達性的起點，不列入第 3、4 項。wikilink 依檔名與 frontmatter `aliases` 解析，不計 frontmatter（含 `up:`）、程式碼區塊與 `![[...]]` 嵌入。
 
 ## 動態呈現檔檢查
 

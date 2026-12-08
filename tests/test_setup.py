@@ -298,6 +298,25 @@ class SetupTests(unittest.TestCase):
             run = subprocess.run([sys.executable, str(tool)], cwd=target, capture_output=True)
             self.assertEqual(run.returncode, 0, run.stdout.decode('utf-8', 'replace'))
 
+    def test_moc_rule_ships_with_its_check(self):
+        '''KB-STRUCT-002 tells the agent to run tools/moc_health.py, so a vault
+        that receives the rule must also receive the tool, and the tool must run
+        on a fresh vault and find its home note and domain MOC.'''
+        cfg = yaml.safe_load((ROOT / 'vault_config.yaml.example').read_text(encoding='utf-8'))
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'vault'
+            setup_v2.create_vault(cfg, target)
+            rule = (target / 'KnowledgeBase' / 'Convention'
+                    / 'MOCs record relations, not tables of contents.md')
+            self.assertTrue(rule.is_file())
+            self.assertIn('tools/moc_health.py', rule.read_text(encoding='utf-8'))
+            tool = target / 'tools' / 'moc_health.py'
+            self.assertTrue(tool.is_file())
+            run = subprocess.run([sys.executable, str(tool)], cwd=target, capture_output=True)
+            out = run.stdout.decode('utf-8', 'replace')
+            self.assertEqual(run.returncode, 0, out)
+            self.assertIn('unreachable 0', out)
+
 
 def citing(root, sentence):
     '''Append a sentence to one core Convention's body, and return the tree.'''

@@ -22,6 +22,7 @@ ZOTERO_TOOLS_REPO = 'https://github.com/ChenFengYen/zotero-with-ai-agent'
 CORE_SCRIPTS = (
     'config.py', 'vault_health.py', 'note_graph.py', 'audit_images.py',
     'rename_images.py', 'validate_conventions.py', 'check_interactive.py',
+    'moc_health.py',
 )
 
 

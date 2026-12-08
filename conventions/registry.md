@@ -84,7 +84,7 @@ has always had. `lifecycle` is that table's own vocabulary, `active` or
 | `KB-PAPER-002` | Supplementary material gets its own note | 論文補充材料獨立建檔 | reserved | — | — |
 | `KB-PRECISION-001` | [[Make sources traceable]] | 學術引用與術語精確性 | shipped | research | `KB-RESEARCH-002` |
 | `KB-STRUCT-001` | Vault directory, note type and naming structure | Vault目錄與筆記型別規約 | reserved | — | `KB-TITLE-001` |
-| `KB-STRUCT-002` | MOCs record relations, not tables of contents | MOC寫關係不寫目錄 | reserved | — | — |
+| `KB-STRUCT-002` | [[MOCs record relations, not tables of contents]] | MOC寫關係不寫目錄 | shipped | obsidian | — |
 | `KB-TABLE-001` | Markdown tables and multi-image layout | Markdown表格與多圖排版 | reserved | — | — |
 | `KB-TITLE-001` | Concept note titles | merged into KB-STRUCT-001 | reserved | — | — |
 | `KB-VCS-001` | [[Ignore rules must survive directory renames]] | 忽略規則與目錄改名 | shipped | core | — |
