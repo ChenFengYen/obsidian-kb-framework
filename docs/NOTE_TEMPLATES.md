@@ -29,17 +29,19 @@ Record traceable support and uncertainty when relevant.
 ```markdown
 # Domain name
 
-Orient the reader to the domain and the perspective of this vault.
+State the question and how the sections below are ordered.
 
-## Relationship group
+## §1 Relationships: how the concepts connect
 
-Explain why the linked concepts belong together and how they interact.
+**Shared mechanism**
+- [[First concept]] —— Explain how this concept supports the next one.
+- [[Second concept]] —— Describe what changes when their conditions differ.
 
-## Current focus
+## §2 Current focus
 
 Describe the active learning, research, or application angle.
 
-## Open questions
+## §3 Open questions
 
 - Add unresolved questions.
 ```

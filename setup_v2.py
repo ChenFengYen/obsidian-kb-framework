@@ -22,7 +22,7 @@ ZOTERO_TOOLS_REPO = 'https://github.com/ChenFengYen/zotero-with-ai-agent'
 CORE_SCRIPTS = (
     'config.py', 'vault_health.py', 'note_graph.py', 'audit_images.py',
     'rename_images.py', 'validate_conventions.py', 'check_interactive.py',
-    'moc_health.py',
+    'moc_health.py', 'moc_overview.py', 'moc_overview_template.html',
 )
 
 
@@ -282,10 +282,10 @@ def render_home(cfg):
 def render_moc(name, description):
     lines = [
         '# ' + name, '', description, '', '## Orientation', '',
-        'Describe the domain and the perspective this vault takes.', '',
-        '## Core relationships', '',
+        'Describe the question this map answers and how its sections are ordered.', '',
+        '## §1 Core relationships', '',
         'Group concepts by how they relate, not alphabetically.', '',
-        '## Open questions', '',
+        '## §2 Open questions', '',
         '- Add questions that should guide future work.', '',
     ]
     return '\n'.join(lines)

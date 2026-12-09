@@ -22,12 +22,13 @@ status: active
 
 ## Scope
 
-Pages come in two kinds, and the rules apply differently:
+Pages come in three kinds, and the rules apply differently:
 
 | Kind | What the reader does | Example | Applies |
 |---|---|---|---|
-| Step-by-step walkthrough | Follows one data flow step by step to see how it changes | An eight-step walkthrough of a minimal language model, from text to loss | All rules |
+| Step-by-step walkthrough | Follows one data flow step by step to see how it changes | An eight-step walkthrough of a minimal language model, from text to loss | General rules and walkthroughs |
 | Explorer | Picks a part of a whole picture to see its detail | A layered database ERD where clicking a foreign key shows when it is written | Only "General rules" |
+| MOC overview | Start with sections, then inspect a note and its evidence | A radial map of a domain MOC | General rules and MOC overviews |
 
 Whether to build a page at all, and where it lives, is `Use an interactive page only when a static figure cannot carry the relation`; this rule covers only how the page is laid out and behaves.
 
@@ -61,6 +62,16 @@ Font and external-resource limits are in `Use an interactive page only when a st
 python tools/check_interactive.py --render <page> --hash "#step=8"
 ```
 
+## MOC overviews
+
+Read sections, group labels and note membership from the map as described in [[MOCs record relations, not tables of contents]]. Render its numbered sections clockwise from the top, with the MOC at the center and one card per section. Use a short label in the section circle. On the card, display the number and full heading on one line. Size the card to the larger of the list width and the heading's measured font width including padding.
+
+Start with five notes per card. Group labels retain their nesting and do not count toward the five. Several cards can expand together. Side cards add columns away from the center; top and bottom cards add rows. Move cards outward as needed to keep them distinct. The toolbar offers zoom-to-fit, and the canvas supports wheel zoom and panning. Do not add layout mechanisms for sections that collect many notes; a long card is handled in the MOC, see [[MOCs record relations, not tables of contents]], "Pictures of a MOC are derived views".
+
+Use document order by default. Draw stage arrows, parallel bands, or commentary styles only where a quotation from the MOC supports that reading. Selecting a note shows its MOC relations with their source sentences and the actual incoming and outgoing links with their line numbers. Keep the two sources distinguishable. Store reviewed decisions in the page and reuse them when rebuilding. A missing source quotation stops the build. A representative may be explicit in the map or supported by a documented judgement. Open notes in a new Obsidian tab, or in a split with Shift.
+
+Check the initial view, all cards expanded (`#expand=all`), and a selected note (`#note=Name`) at approximately 700 and 1600 px. Include a long heading, grouped notes and a cross-section relation. Verify complete headings, distinct cards and a traceable source in the selection panel.
+
 ## Rejected alternatives
 
 | Alternative | Why it was rejected |
@@ -70,6 +81,7 @@ python tools/check_interactive.py --render <page> --hash "#step=8"
 | A long page that grows downward as steps open | Constant scrolling; the whole is never in view, and two adjacent steps are not on screen together |
 | A tab bar beside the architecture navigation | Two entrances to the same thing; the reader has to decide which to use |
 | A different kind of chart for the same data in each step | The cells of one step do not line up with the lines of the next, so the steps do not connect |
+| Enlarging the MOC overview layout for sections that collect many notes | Five notes per card plus expansion already show a whole section. A long card points to the MOC: in an upstream example from 2026-12-09, one section of a statistics map relisted a whole group of notes that two neighbouring maps already collected; absorbing that in the layout would hide it from the page |
 
 ## Judgement question
 

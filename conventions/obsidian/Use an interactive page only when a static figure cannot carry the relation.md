@@ -43,7 +43,7 @@ Claims, prose, ASCII diagrams and the core concept figures belong in the note. A
 
 | Content | What it is | Example |
 |---|---|---|
-| Elements | The things the reader identifies and picks | The 56 tables of a layered schema diagram; the 47 note cards of a map-of-content overview |
+| Elements | The things the reader identifies and picks | The 56 tables of a layered schema diagram; the notes listed in the section cards of a map-of-content overview |
 | Relations | Lines between elements: directed, followed from either end, or undirected | Foreign keys, directed but followed from either end; a map-of-content overview's 15 relations, 7 directed and 8 undirected |
 | Changes | How the same data changes between steps or conditions | In a walkthrough of a small language model, the same numbers widen from (5, 8) to (5, 32) and narrow back to (5, 8) |
 

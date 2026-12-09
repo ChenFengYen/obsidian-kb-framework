@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.14.0 - 2026-12-09
+
+### Added
+
+- **MOC 總覽頁產生器進 CORE_SCRIPTS**：`framework/moc_overview.py` 與 `framework/moc_overview_template.html`，從 MOC 正文與筆記連結產生放射總覽頁。MOC 在中心，編號節自正上方依正文順序順時針排成節圓，每節接一張卡片；節圓顯示短名（英數字詞整個換行、不從字中間斷，過寬時壓縮該行字寬），卡片單行顯示完整節名，卡寬取清單寬度與節名實際字寬兩者較大值。每張卡片預設五則，群組小標保留巢狀且不占名額，可多節同時展開。流程箭頭、並列環帶與後設節須引 MOC 原句，引文找不到就停止產生。選取筆記時，側欄列出 MOC 關係原句與實際連結的行號；窄版側欄移到底部並有關閉鈕。agent 的判斷存在頁面資料區，重產時讀回。
+- **`check_interactive.py` 檢查總覽頁來源**：比對頁面記錄的 MOC SHA-256，MOC 改過就提醒重產；來源 MOC 不存在算錯誤；`tools/moc_overview_template.html` 不當成頁面檢查。
+
+### Changed
+
+- **`KB-STRUCT-002`**：〈Writing an overview-ready MOC〉要求開頭交代各節的排法，節用 `## §n`，長節名可寫成「短名：說明」，並寫明群組小標與 ` —— ` 分隔。〈Pictures of a MOC are derived views〉新增卡片長度這條線索：一節收錄遠多於五則時版面不擴充，回到第 2 條兩道測試與第 3 條交會點檢查；長度本身不構成違規、不設上限。第 6 條新增：不以卡片長短決定拆節、刪收錄或改群組。
+- **`KB-VISUAL-006`**：頁面型別由兩型改為三型，新增〈MOC overviews〉一節寫上述版面、互動與驗收狀態；明定收錄多的節不另加版面機制；〈Rejected alternatives〉新增「為收錄多的節擴大總覽版面」，附上游 2026-12-09 去身分的實例。
+- **`KB-VISUAL-005`**：〈How the note and the page divide the work〉的元素例改為「總覽頁節卡片裡的筆記」，與放射版一致。
+- **`setup_v2.py` 與 `init-domain` skill**：新 vault 的領域 MOC 範本改用 `## §1`、`## §2` 編號節，導言改為說明這張圖回答什麼、各節怎麼排。既有 vault 不受影響。
+- **`docs/NOTE_TEMPLATES.md`、`docs/SCRIPTS_REFERENCE.md`**：MOC 範例改成產生器讀得到的格式；新增〈Radial MOC overview〉用法與 curation 欄位說明。
+
+### Tests
+
+- 新增 `tests/test_moc_overview.py` 一則：在新產生的 vault 上跑 preview、建頁、`--embed`、`--all` 重產逐位元組相同、嵌入行只插一次、MOC 修改後報過期、缺原句時停止且不覆寫頁面。共 84 則。
+
 ## 2.13.0 - 2026-12-08
 
 ### Added

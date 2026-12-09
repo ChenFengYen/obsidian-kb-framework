@@ -364,7 +364,7 @@ def walk_vault(root):
             low = fn.lower()
             if low.endswith(".md"):
                 md.append(rel)
-            elif low.endswith(HTML_EXTS):
+            elif low.endswith(HTML_EXTS) and rel != "tools/moc_overview_template.html":
                 htmls.append(rel)
     return sorted(md), sorted(htmls), every
 
@@ -569,6 +569,21 @@ def check(root):
                 info.append(f"note links: {n_links}, {len(link_errs)} broken")
             errs += link_errs
             warns += link_warns
+            data_tag = re.search(r'<script type="application/json" id="data">(.*?)</script>', text, re.S)
+            if data_tag:
+                try:
+                    overview = json.loads(data_tag[1])
+                except ValueError:
+                    overview = None
+                if isinstance(overview, dict) and overview.get("generator") == "tools/moc_overview.py":
+                    source = overview.get("mocPath")
+                    if not isinstance(source, str) or source not in every or not source.endswith(".md"):
+                        errs.append(f"overview source missing: {source}")
+                    else:
+                        with open(os.path.join(root, source), encoding="utf-8") as stream:
+                            current = hashlib.sha256(stream.read().encode("utf-8")).hexdigest()
+                        if current != overview.get("mocSha256"):
+                            warns.append(f"overview is stale: {source}; rerun tools/moc_overview.py")
             needs = has_script(text)
             if installed:
                 status = approval_status(needs, settings, rel, text_digest(text))

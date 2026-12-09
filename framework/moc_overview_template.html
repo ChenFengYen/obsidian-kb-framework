@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>{{TITLE}}</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f7f8f7;
+  font-family:"Microsoft JhengHei","Noto Sans TC",Arial,sans-serif;color:#222}
+#bar{position:fixed;top:8px;left:8px;z-index:3;background:#fff;border:1px solid #cfd6d4;border-radius:6px;
+  padding:6px 10px;font-size:14px;max-width:min(760px,calc(100% - 40px))}
+#bar .row1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#help{display:none;margin-top:6px;padding-top:6px;border-top:1px solid #e3e8e6;font-size:13px;line-height:1.7}
+button{font:inherit;font-size:13px;padding:2px 8px}
+#side{position:fixed;top:8px;right:8px;bottom:8px;width:340px;z-index:3;background:#fff;border:1px solid #cfd6d4;
+  border-radius:6px;padding:10px 12px;font-size:13px;line-height:1.6;overflow:auto;display:none}
+#side h3{margin:0 0 6px;font-size:15px}
+#side li{margin-bottom:4px}
+#close-side{float:right}
+@media (max-width:800px){#side{top:auto;left:8px;width:auto;max-height:38vh}}
+svg{width:100%;height:100%;cursor:grab}
+.spoke{stroke:#9cbab4;stroke-width:3;fill:none}
+.spoke.meta{stroke:#b8bfbd;stroke-dasharray:8 6}
+.band{stroke:#2f7d6f;stroke-opacity:.13;stroke-width:44;fill:none;stroke-linecap:round}
+.flow{stroke:#2f7d6f;stroke-width:3.5;fill:none}
+.center circle{fill:#1f5e53}
+.center text{fill:#fff;font-size:34px;font-weight:bold}
+.sec circle{fill:#2f7d6f;stroke:#fff;stroke-width:3}
+.sec.meta circle{fill:#eef0ef;stroke:#8f9997;stroke-dasharray:8 5}
+.sec .num{fill:#fff;font-size:32px;font-weight:bold}
+.sec .ttl{fill:#e6f2ef;font-size:18px}
+.sec.meta .num,.sec.meta .ttl{fill:#5f6866}
+.card rect.box{fill:#fff;stroke:#2f7d6f;stroke-width:2}
+.card.meta rect.box{stroke:#8f9997;stroke-dasharray:8 5}
+.card .htxt{fill:#fff;font-size:24px;font-weight:bold}
+.row{cursor:pointer}
+.row rect{fill:transparent}
+.row:hover rect{fill:#f0f5f4}
+.row text{font-size:26px;fill:#222}
+.row circle{fill:#2f7d6f}
+.row.iso circle{fill:#d9534f}
+.row.sel rect{fill:#fde3c8}
+.row.rel rect{fill:#d8ede8}
+.row.lnk rect{fill:#fbefe2}
+.more{cursor:pointer}
+.more text{font-size:22px;fill:#2f7d6f}
+.more:hover rect{fill:#eef5f3}
+.more rect{fill:transparent}
+.rline{stroke:#2f7d6f;stroke-width:3;fill:none}
+.rline.unlinked{stroke-dasharray:10 6}
+.lline{stroke:#e0862a;stroke-width:2.5;fill:none}
+</style></head><body>
+<noscript><style>#bar,#svg{display:none}html,body{overflow:auto}.col{padding:0 1rem}.grp{margin-left:1rem}.tg{display:none}.open{margin-left:.5rem}</style>{{COLUMNS}}</noscript>
+<div id="bar"><div class="row1"><b>{{TITLE}}</b>
+<button id="fit">Fit</button><label><input type="checkbox" id="rels"> MOC relations</label>
+<label><input type="checkbox" id="links"> All note links</label><button id="clear">Clear selection</button><button id="helpbtn">Help</button></div>
+<div id="help">
+Sections follow the MOC clockwise from the top. Arrows mark sequence, a band marks parallel sections, and dashed section borders mark commentary.<br>
+Each card initially shows five notes. Expand any number of cards. Select a note to see its sources, MOC relations (green) and actual links (orange). Red dots mark isolated notes.<br>
+Scroll to zoom. Drag empty space or use the middle button to pan.<br><span>{{STATS}}</span><br><span id="src"></span>
+</div></div>
+<svg id="svg"><defs>
+<marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#2f7d6f"/></marker>
+</defs><g id="vp"><g id="under"></g><g id="lines"></g><g id="over"></g></g></svg>
+<div id="side"><button id="close-side">Close</button><div id="details"></div></div>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const L = D.layout;
+const NS = 'http://www.w3.org/2000/svg';
+const UNDER = document.getElementById('under'), LINES = document.getElementById('lines'), OVER = document.getElementById('over');
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; }
+function flat(entries) { let o = []; for (const [k, v] of entries) {
+  if (k === 'note') o.push(v); else o = o.concat(flat(D.groups[+v.slice(1)].entries)); } return o; }
+function groupPath(note) {
+  const path = [];
+  let id = D.notes[note].group;
+  while (id) {
+    const group = D.groups[Number(id.slice(1))];
+    path.unshift(group.label);
+    id = group.parent;
+  }
+  return path.join(' › ');
+}
+const short = (t, n) => t.length > n ? t.slice(0, n) + '…' : t;
+
+// Latin words move to the next line whole. With keepWords, a word longer than a line
+// also stays whole (the caller compresses it); otherwise it is split by character.
+const textWidth = s => [...s].reduce((w, ch) => w + (/[\u2e80-\uffff]/.test(ch) ? 1 : 0.55), 0);
+function wrap(text, perLine, maxLines, keepWords) {
+  const out = []; let cur = '';
+  for (const tok of text.match(/[A-Za-z0-9][\w'’.\-]*|\s+|[^]/gu) || []) {
+    const space = /^\s+$/.test(tok);
+    if (cur && !space && textWidth(cur.trimEnd() + tok) > perLine) {
+      if (/^[，、。：；！？”』）]$/.test(tok)) { cur += tok; continue; }
+      out.push(cur.trimEnd()); cur = ''; }
+    if (!cur && space) continue;
+    if (!keepWords && textWidth(tok) > perLine) {
+      for (const ch of tok) { if (cur && textWidth(cur + ch) > perLine) { out.push(cur); cur = ''; } cur += ch; }
+      continue; }
+    cur += tok; }
+  if (cur.trimEnd()) out.push(cur.trimEnd());
+  if (out.length > maxLines) { const keep = out.slice(0, maxLines); keep[maxLines - 1] = keep[maxLines - 1].slice(0, -1) + '…'; return keep; }
+  return out; }
+const meta = new Set(L.meta || []);
+const secById = Object.fromEntries(D.sections.map(s => [s.id, s]));
+const order = D.sections.map(s => s.id);
+const N = order.length, RS = Math.max(380, N * 30), RC = 70, RCEN = 110;
+const SHOW = 5, ROWH = 42, PADX = 18, CH = 26, MAXCH = 14, HLINE = 30;
+const S = {}, expanded = new Set();
+let ROW = {}, cards = [], selected = null;
+order.forEach((id, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / N; S[id] = {a, x: RS * Math.cos(a), y: RS * Math.sin(a)}; });
+
+function titleWidth(title) {
+  // Use the rendered SVG style so the layout follows the available font.
+  const sample = el('g', {class:'card',visibility:'hidden'}, OVER);
+  const text = el('text', {class:'htxt'}, sample);
+  text.textContent = title;
+  const w = Math.ceil(text.getComputedTextLength());
+  sample.remove();
+  return w;
+}
+function layout() {
+  cards = [];
+  order.forEach(id => {
+    const ns = flat(secById[id].entries), sp = S[id], more = ns.length > SHOW, open = more && expanded.has(id);
+    const shown = open ? ns : ns.slice(0, SHOW);
+    const c = Math.cos(sp.a), sn = Math.sin(sp.a), side = Math.abs(c) >= Math.abs(sn);
+    const longest = Math.max(7, ...ns.map(n => Math.min(n.length, MAXCH + 1)));
+    const labelWidth = Math.max(0, ...shown.map(n => Math.min(groupPath(n).length, 22))) * 20;
+    const colW = Math.max(longest * CH + PADX * 2 + 24, labelWidth + 2 * PADX);
+
+    const cols = open && side ? Math.ceil(ns.length / SHOW) : 1;
+    const heights = Array(cols).fill(0);
+    const previous = Array(cols).fill('');
+    const positions = shown.map((n,j) => {
+      const col = open && side ? Math.floor(j / SHOW) : 0;
+      const path = groupPath(n);
+      const label = path !== previous[col] ? path : '';
+      previous[col] = path;
+      const start = heights[col];
+      const labelLines = label ? wrap(label, Math.floor((colW - 2 * PADX)/20), 20) : [];
+      const labelHeight = labelLines.length * 25;
+      heights[col] += labelHeight + ROWH;
+      return {col, start, labelLines, labelHeight};
+    });
+    const bodyHeight = Math.max(...heights);
+    const title = id + ' ' + secById[id].title;
+    const w = Math.max(cols * colW, titleWidth(title) + 2 * PADX);
+    const headH = 16 + HLINE;
+    const h = headH + bodyHeight + (more ? ROWH : 0) + 10;
+    const d0 = RS + RC + 36, px = d0 * c, py = d0 * sn;
+    let x = side ? (c > 0 ? px : px - w) : px - w / 2, y = side ? py - h / 2 : (sn < 0 ? py - h : py);
+    const hit = () => cards.some(o => x < o.x + o.w + 24 && o.x < x + w + 24 && y < o.y + o.h + 24 && o.y < y + h + 24);
+    while (hit()) { x += 12 * c; y += 12 * sn; }
+    cards.push({x, y, w, h, id, ns, shown, more, open, side, cols, colW, title, headH, positions, bodyHeight});
+  });
+}
+const edgePoint = (b, x0, y0) => { const cx = b.x + b.w / 2, cy = b.y + b.h / 2, dx = x0 - cx, dy = y0 - cy;
+  const t = Math.min(b.w / 2 / Math.abs(dx || 1e-9), b.h / 2 / Math.abs(dy || 1e-9)); return [cx + dx * t, cy + dy * t]; };
+const arc = (aA, aB, r) => `M${r * Math.cos(aA)},${r * Math.sin(aA)} A${r},${r} 0 ${aB - aA > Math.PI ? 1 : 0} 1 ${r * Math.cos(aB)},${r * Math.sin(aB)}`;
+function render() {
+  UNDER.innerHTML = ''; LINES.innerHTML = ''; OVER.innerHTML = ''; ROW = {};
+  layout();
+  cards.forEach(b => { const sp = S[b.id], m = meta.has(b.id) ? ' meta' : '';
+    el('path', {class: 'spoke' + m, d: `M0,0 L${sp.x},${sp.y}`}, UNDER);
+    const e = edgePoint(b, sp.x, sp.y); el('path', {class: 'spoke' + m, d: `M${sp.x},${sp.y} L${e[0]},${e[1]}`}, UNDER); });
+  (L.stages || []).forEach(st => { if (st.length > 1) el('path', {class: 'band', d: arc(S[st[0]].a, S[st[st.length - 1]].a, RS)}, UNDER); });
+  const pad = (RC + 12) / RS;
+  for (let i = 0; i + 1 < (L.stages || []).length; i++) {
+    const A = S[L.stages[i][L.stages[i].length - 1]], B = S[L.stages[i + 1][0]];
+    el('path', {class: 'flow', d: arc(A.a + pad, B.a - pad, RS), 'marker-end': 'url(#arr)'}, UNDER);
+  }
+  cards.forEach(b => { const s = secById[b.id], m = meta.has(b.id);
+    const g = el('g', {class: 'card' + (m ? ' meta' : '')}, OVER);
+    el('rect', {class: 'box', x: b.x, y: b.y, width: b.w, height: b.h, rx: 12}, g);
+    const HEADH = b.headH;
+    el('path', {d: `M${b.x},${b.y + HEADH} V${b.y + 12} Q${b.x},${b.y} ${b.x + 12},${b.y} H${b.x + b.w - 12} Q${b.x + b.w},${b.y} ${b.x + b.w},${b.y + 12} V${b.y + HEADH} Z`, fill: m ? '#8f9997' : '#2f7d6f'}, g);
+    el('text', {class: 'htxt', x: b.x + PADX, y: b.y + 32}, g).textContent = b.title;
+    el('title', {}, g).textContent = s.id + ' ' + s.title;
+    b.shown.forEach((n, j) => { const {col, start, labelLines, labelHeight} = b.positions[j];
+      const x0 = b.x + col * b.colW, y0 = b.y + HEADH + 5 + start;
+      labelLines.forEach((line,k) => {
+        const txt = el('text', {class:'group-label', x:x0+PADX, y:y0+20+k*25, fill:'#235e54', 'font-weight':'bold', 'font-size':20}, g);
+        txt.textContent = line;
+      });
+      const y = y0 + labelHeight;
+      const r = el('g', {class: 'row' + (D.notes[n].isolated ? ' iso' : ''), 'data-note': n}, g);
+      el('rect', {x: x0 + 4, y: y, width: b.colW - 8, height: ROWH, rx: 6}, r);
+      el('circle', {cx: x0 + PADX + 4, cy: y + ROWH / 2, r: 6}, r);
+      const t = el('text', {x: x0 + PADX + 20, y: y + ROWH / 2 + 9}, r); t.textContent = short(n, MAXCH);
+      el('title', {}, r).textContent = n;
+      ROW[n] = {y: y + ROWH / 2, b};
+      r.addEventListener('click', ev => { ev.stopPropagation(); if (!String(window.getSelection())) select(n); }); });
+    if (b.more) { const y = b.y + HEADH + 5 + b.bodyHeight, open = b.open;
+      const mg = el('g', {class: 'more'}, g);
+      el('rect', {x: b.x + 4, y, width: b.w - 8, height: ROWH, rx: 6}, mg);
+      const t = el('text', {x: b.x + PADX + 20, y: y + ROWH / 2 + 8}, mg);
+      t.textContent = open ? '▲ Collapse' : `▼ ${b.ns.length - SHOW} more`;
+      mg.addEventListener('click', ev => { ev.stopPropagation(); open ? expanded.delete(b.id) : expanded.add(b.id); render(); }); }
+  });
+  order.forEach(id => { const s = secById[id], sp = S[id], g = el('g', {class: 'sec' + (meta.has(id) ? ' meta' : '')}, OVER);
+    el('circle', {cx: sp.x, cy: sp.y, r: RC}, g);
+
+    const lines = wrap(s.title.split(/[：:—（(]/)[0].trim(), 6, 2, true), top = sp.y - (30 + lines.length * 21) / 2 + 26;
+    const t1 = el('text', {class: 'num', x: sp.x, y: top, 'text-anchor': 'middle'}, g); t1.textContent = id;
+    lines.forEach((ln, k) => { const t = el('text', {class: 'ttl', x: sp.x, y: top + 25 + k * 21, 'text-anchor': 'middle'}, g); t.textContent = ln;
+      const lim = 2 * RC - 20; if (t.getComputedTextLength() > lim) { t.setAttribute('textLength', lim); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); } });
+    el('title', {}, g).textContent = id + ' ' + s.title; });
+  const cg = el('g', {class: 'center'}, OVER);
+  el('circle', {cx: 0, cy: 0, r: RCEN}, cg);
+  const ct = el('text', {x: 0, y: 12, 'text-anchor': 'middle'}, cg); ct.textContent = D.moc.replace(/_MOC$/, '');
+  select(selected);
+}
+
+function anchor(n) { if (ROW[n]) return ROW[n];
+  const b = cards.find(c => c.ns.includes(n)); return b ? {y: b.y + b.headH / 2, b} : null; }
+function rowLine(a, b, cls) { const p = anchor(a), q = anchor(b); if (!p || !q || p.b === q.b) return;
+  const pc = p.b.x + p.b.w / 2, qc = q.b.x + q.b.w / 2;
+  const x1 = qc >= pc ? p.b.x + p.b.w : p.b.x, x2 = pc >= qc ? q.b.x + q.b.w : q.b.x;
+  el('path', {class: cls, d: `M${x1},${p.y} Q${(x1 + x2) / 4},${(p.y + q.y) / 4} ${x2},${q.y}`}, LINES); }
+function drawRels() { D.relations.forEach(r => rowLine(r.a, r.b, 'rline' + (r.linked ? '' : ' unlinked'))); }
+const side = document.getElementById('side');
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+function select(n) {
+  selected = n && Object.hasOwn(D.notes, n) ? n : null;
+  n = selected;
+  LINES.innerHTML = ''; if (document.getElementById('rels').checked) drawRels();
+  document.querySelectorAll('.row').forEach(r => r.classList.remove('sel', 'rel', 'lnk'));
+  if (document.getElementById('links').checked) D.links.forEach(l => rowLine(l.from, l.to, 'lline'));
+  if (!n) { side.style.display = 'none'; return; }
+  const rels = D.relations.filter(r => r.a === n || r.b === n);
+  const outs = D.links.filter(l => l.from === n), ins = D.links.filter(l => l.to === n);
+  const mark = (m, c) => document.querySelectorAll('.row').forEach(r => { if (r.dataset.note === m) r.classList.add(c); });
+  [...outs, ...ins].forEach(l => { const o = l.from === n ? l.to : l.from; mark(o, 'lnk'); rowLine(n, o, 'lline'); });
+  rels.forEach(r => { const o = r.a === n ? r.b : r.a; mark(o, 'rel'); rowLine(n, o, 'rline' + (r.linked ? '' : ' unlinked')); });
+  mark(n, 'sel');
+  const info = D.notes[n], sec = secById[info.sec];
+  let h = `<h3>${esc(n)} <a href="${esc(info.url)}">Open</a></h3><div>Section: ${esc(sec.id + ' ' + sec.title)}</div>`;
+  for (let gid = info.group; gid; ) {
+    const group = D.groups[Number(gid.slice(1))];
+    h += '<div>' + esc(group.label) + '</div>';
+    if (group.rep) {
+      const url = group.repUrl || D.notes[group.rep].url;
+      h += '<div>Representative: <a href="' + esc(url) + '">' + esc(group.rep) + '</a> · agent judgement：' + esc(group.basis || '') + '</div>';
+    }
+    if (group.quoteLoc) h += '<div>“' + esc(group.quote) + '” · MOC ' + group.quoteLoc.line + '</div>';
+    gid = group.parent;
+  }
+  D.hubs.filter(hub => hub.note === n).forEach(hub => {
+    h += '<div>Hub: ' + esc(hub.quote) + ' · MOC ' + hub.loc.line + '</div>';
+  });
+  h += `<p><b>MOC relations (${rels.length})</b></p><ul>` + rels.map(r => `<li>${esc(r.a)} ${r.dir === '->' ? '→' : '—'} ${esc(r.b)} — “${esc(r.quote)}” (${esc(r.loc.sec)} · ${esc(r.loc.what)} · MOC line ${r.loc.line} · ${r.source === 'co' ? 'same line' : 'agent judgement'})</li>`).join('') + '</ul>';
+  h += `<p><b>Outgoing links (${outs.length})</b></p><ul>` + outs.map(l => `<li>Lines ${l.lines.join(', ')} → ${esc(l.to)} (${esc(D.notes[l.to].sec)})</li>`).join('') + '</ul>';
+  h += `<p><b>Incoming links (${ins.length})</b></p><ul>` + ins.map(l => `<li>${esc(l.from)} (${esc(D.notes[l.from].sec)}), lines ${l.lines.join(', ')}</li>`).join('') + '</ul>';
+  document.getElementById('details').innerHTML = h; side.style.display = 'block';
+}
+document.getElementById('links').onchange = () => select(selected);
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href^="obsidian:"]');
+  if (link && event.shiftKey) {
+    event.preventDefault();
+    window.open(link.href.replace('paneType=tab', 'paneType=split'), '_blank');
+  }
+});
+document.addEventListener('auxclick', event => {
+  const link = event.target.closest('a[href^="obsidian:"]');
+  if (link && event.button === 1) {
+    event.preventDefault();
+    window.open(link.href, '_blank');
+  }
+});
+document.getElementById('close-side').onclick = () => select(null);
+document.getElementById('clear').onclick = () => select(null);
+document.getElementById('rels').onchange = () => select(selected);
+document.getElementById('helpbtn').onclick = () => { const h = document.getElementById('help'); h.style.display = h.style.display === 'block' ? 'none' : 'block'; };
+document.getElementById('src').textContent = 'Source: ' + D.mocPath + (D.layoutSource ? ' · MOC ' + D.layoutSource.line + '“' + L.quote + '”' : '. Sections follow document order.');
+
+const svg = document.getElementById('svg'), vp = document.getElementById('vp');
+let vb;
+function apply() { svg.setAttribute('viewBox', vb.join(' ')); }
+function fit() { const b = vp.getBBox(), m = 30, rr = svg.getBoundingClientRect();
+  const r = rr.width > 0 ? rr : {width: window.innerWidth || 1600, height: window.innerHeight || 900};
+  const top = 56, avail = Math.max(100, r.height - top - 10);
+  const s = Math.max((b.width + 2 * m) / r.width, (b.height + 2 * m) / avail);
+  vb = [b.x - m - (r.width * s - b.width - 2 * m) / 2, b.y - m - top * s, r.width * s, r.height * s]; apply(); }
+svg.addEventListener('wheel', e => { e.preventDefault(); const r = svg.getBoundingClientRect();
+  const k = e.deltaY > 0 ? 1.15 : 1 / 1.15, s = Math.max(vb[2] / r.width, vb[3] / r.height);
+  const ox = (r.width * s - vb[2]) / 2, oy = (r.height * s - vb[3]) / 2;
+  const px = vb[0] - ox + (e.clientX - r.left) * s, py = vb[1] - oy + (e.clientY - r.top) * s;
+  vb = [px - (px - vb[0]) * k, py - (py - vb[1]) * k, vb[2] * k, vb[3] * k]; apply(); }, {passive: false});
+let drag = null;
+svg.addEventListener('mousedown', e => { if (e.button !== 1 && (e.button !== 0 || e.target.closest('.card'))) return; e.preventDefault(); drag = [e.clientX, e.clientY, vb.slice()]; });
+window.addEventListener('mousemove', e => { if (!drag) return; const r = svg.getBoundingClientRect();
+  const s = Math.max(vb[2] / r.width, vb[3] / r.height);
+  vb = [drag[2][0] - (e.clientX - drag[0]) * s, drag[2][1] - (e.clientY - drag[1]) * s, vb[2], vb[3]]; apply(); });
+window.addEventListener('mouseup', () => { drag = null; });
+svg.addEventListener('click', e => { if (!e.target.closest('.row') && !e.target.closest('.more')) select(null); });
+document.getElementById('fit').onclick = fit;
+const mx = decodeURIComponent(location.hash).match(/expand=([^&]+)/);
+if (mx) (mx[1] === 'all' ? order : mx[1].split(',')).forEach(id => expanded.add(id));
+if (/rels=all/.test(location.hash)) document.getElementById('rels').checked = true;
+if (/help/.test(location.hash)) document.getElementById('help').style.display = 'block';
+const m0 = location.hash.match(/note=([^&]+)/); if (m0) selected = decodeURIComponent(m0[1]);
+function redraw() { render(); fit(); }
+redraw();
+window.addEventListener('resize', redraw);
+window.addEventListener('load', redraw);
+if (document.fonts) document.fonts.ready.then(redraw);
+</script></body></html>

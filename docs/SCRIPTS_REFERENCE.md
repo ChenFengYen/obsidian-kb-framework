@@ -57,3 +57,24 @@ python tools/check_interactive.py --render Domain/Interactive/Note_topic.html --
 ## 已移除的 v1 工具
 
 `concept_index.py`、`inject_links.py`、`extract_candidates.py`、`create_stubs.py`、`prepare_enrich_tasks.py` 與 QuickAdd stub macro 已移除。原因及升級方式見 `MIGRATION_V2.md`。
+
+## Radial MOC overview
+
+From the generated vault root, create a JSON file with `{}` for a structure-only map, or add reviewed decisions as below. Notes live under the domain's `Note/` folder and the MOC under `Map/`. Section headings use `## §1 Short name: explanation`. Use ` —— ` between listed notes and their relationship sentence. The page reads nested group names directly from the MOC.
+
+```bash
+python tools/moc_overview.py Example_MOC --curation decisions.json --preview
+python tools/moc_overview.py Example_MOC --curation decisions.json --embed
+python tools/moc_overview.py Example_MOC
+python tools/check_interactive.py
+```
+
+The first build writes `Example/Interactive/Example_MOC_overview.html`. Subsequent builds read its stored curation. The embed is inserted once after frontmatter. Preview writes to the system temporary directory. With script execution disabled, the page still lists its notes. Re-enable a changed page in HTML Frame on each device.
+
+Optional curation fields (omit any that do not apply):
+
+- `relations`: objects with `a`, `b`, `dir` (`->` or `--`), `source` (`co` for the same line, `agent` for a contextual reading), and the exact `quote`.
+- `layout`: for example `{"stages":[["§1"],["§2","§3"]],"meta":["§4"],"quote":"…"}`. Supply the exact source sentence supporting these annotations. Each section is used at most once. A band spans adjacent sections.
+- `hubs`: objects with `note` and `quote`. `representatives`: objects with `label`, `rep`, `basis`, and an optional `quote`. For an explicitly named representative of an unlabeled list use `unlabeled_groups` with `line_quote`, `rep`, and `basis`.
+
+Use `--all` to rebuild existing pages after template changes. The static checker reports a stale overview when the MOC content changes.

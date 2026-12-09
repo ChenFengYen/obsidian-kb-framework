@@ -78,13 +78,24 @@ A note that belongs to several contexts is collected by the MOC of each. A folde
 
 - Do not push down the "not collected" or "unreachable" counts by adding links in bulk. Each new collection gets its own relation sentence, for the same reason links are never injected because keywords match.
 - Do not create an empty MOC with no narrative just to bridge two maps.
+- Do not split a section, drop a collected note or regroup notes because a card is long; decide with the tests in rules 2 and 3.
 - Do not read rules 1 to 5 as permission to rewrite every existing MOC; see "Scope".
+
+## Writing an overview-ready MOC
+
+In the introduction, explain how the sections are ordered. Stages of a process, parallel viewpoints, and questions for future work serve different reading purposes. A source sentence can support stage arrows, parallel bands, or commentary styling in the overview.
+
+Use `## §1 Title` for numbered sections in document order, including sections with no notes yet. Leave introductory headings unnumbered. A long heading may use `Short name: explanation` or a full-width colon. Use a standalone bold group label above its list. For an inline subgroup, put its label and colon before two or more note links. In a bullet, separate the listed notes from the relationship sentence with ` —— `. Keep a relationship sentence on one source line so it can be quoted and located. Apply the format when creating or editing a map.
 
 ## Pictures of a MOC are derived views
 
 A picture of a MOC - a graph view, a canvas, an interactive overview - is derived from the MOC's text and the notes' links. The text stays the only source: draw relations from the MOC's relation sentences and links from the notes, and do not write into the picture a relation the MOC does not state. Delete the picture and the map loses nothing; a relation the picture cannot draw is one the MOC has not written yet.
 
+Card length is another clue. When a section collects far more notes than the five a card shows by default, do not enlarge the layout. Check the section with the two tests in rule 2, and check whether a neighbouring map already lays those notes out; where it does, follow rule 3 and write one sentence at the meeting point saying how the two maps divide the work, with a link, instead of listing the notes again. An upstream example from 2026-12-09: one section of a statistics map collected a whole group of quantitative-genetics notes that the genomics and breeding maps already collected, although the statistics map's opening says it does not repeat what other maps lay out. Length alone is not a violation and there is no cap; a long section in which every note has a relation sentence stays as it is.
+
 Obsidian's graph view can colour notes by folder but not by which map collects them, so read a map's structure from its text, not from the graph.
+
+The rendering and interaction rules are in [[Lay out an interactive page so changes and hand-offs stay visible]]. Use `tools/moc_overview.py` to build the derived page and `tools/check_interactive.py` to check its embed and source freshness.
 
 ## Judgement question
 
